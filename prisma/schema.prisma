@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -27,27 +26,27 @@ model User {
   twoFactorEnabled Boolean?    @default(false)
   twofactors       TwoFactor[]
 
-  internalStaffMembership InternalStaffMembership?
-  securityAuditEvents     SecurityAuditEvent[]
-  createdProviders        ProviderOrganization[]   @relation("ProviderCreatedBy")
-  submittedProviders      ProviderOrganization[]   @relation("ProviderSubmittedBy")
-  activatedProviders      ProviderOrganization[]   @relation("ProviderActivatedBy")
-  vettedBranches          ProviderBranch[]         @relation("BranchVettedBy")
-  createdServiceDefinitions ServiceDefinition[]    @relation("ServiceDefinitionCreatedBy")
-  updatedServiceDefinitions ServiceDefinition[]    @relation("ServiceDefinitionUpdatedBy")
-  createdOffers             Offer[]                  @relation("OfferCreatedBy")
-  createdOfferRevisions     OfferRevision[]          @relation("OfferRevisionCreatedBy")
-  submittedOfferRevisions   OfferRevision[]          @relation("OfferRevisionSubmittedBy")
-  decidedOfferRevisions     OfferRevision[]          @relation("OfferRevisionDecidedBy")
-  changedOfferPublications OfferPublication[]       @relation("PublicationChangedBy")
-  offerPublicationCommands OfferPublicationCommand[] @relation("PublicationCommandActor")
-  vehicleCatalogChanges VehicleCatalogEntry[] @relation("VehicleCatalogActor")
-  customerVehicles CustomerVehicle[]
-  vehicleCommands VehicleCommand[]
-  createdCapabilityVersions BranchCapabilityVersion[] @relation("CapabilityCreatedBy")
+  internalStaffMembership     InternalStaffMembership?
+  securityAuditEvents         SecurityAuditEvent[]
+  createdProviders            ProviderOrganization[]    @relation("ProviderCreatedBy")
+  submittedProviders          ProviderOrganization[]    @relation("ProviderSubmittedBy")
+  activatedProviders          ProviderOrganization[]    @relation("ProviderActivatedBy")
+  vettedBranches              ProviderBranch[]          @relation("BranchVettedBy")
+  createdServiceDefinitions   ServiceDefinition[]       @relation("ServiceDefinitionCreatedBy")
+  updatedServiceDefinitions   ServiceDefinition[]       @relation("ServiceDefinitionUpdatedBy")
+  createdOffers               Offer[]                   @relation("OfferCreatedBy")
+  createdOfferRevisions       OfferRevision[]           @relation("OfferRevisionCreatedBy")
+  submittedOfferRevisions     OfferRevision[]           @relation("OfferRevisionSubmittedBy")
+  decidedOfferRevisions       OfferRevision[]           @relation("OfferRevisionDecidedBy")
+  changedOfferPublications    OfferPublication[]        @relation("PublicationChangedBy")
+  offerPublicationCommands    OfferPublicationCommand[] @relation("PublicationCommandActor")
+  vehicleCatalogChanges       VehicleCatalogEntry[]     @relation("VehicleCatalogActor")
+  customerVehicles            CustomerVehicle[]
+  vehicleCommands             VehicleCommand[]
+  createdCapabilityVersions   BranchCapabilityVersion[] @relation("CapabilityCreatedBy")
   submittedCapabilityVersions BranchCapabilityVersion[] @relation("CapabilitySubmittedBy")
-  decidedCapabilityVersions BranchCapabilityVersion[] @relation("CapabilityDecidedBy")
-  fitmentCommands FitmentCommand[]
+  decidedCapabilityVersions   BranchCapabilityVersion[] @relation("CapabilityDecidedBy")
+  fitmentCommands             FitmentCommand[]
 
   @@unique([email])
   @@unique([phoneNumber])
@@ -142,55 +141,56 @@ model OtpChallenge {
 }
 
 model CustomerProfile {
-  id                      String   @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
-  userId                  String   @unique @db.Uuid
-  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  preferredLanguage       String   @default("ar") @db.VarChar(5)
-  notificationPreferences Json     @default("{\"sms\": true, \"whatsapp\": false}")
-  createdAt               DateTime @default(now())
-  updatedAt               DateTime @updatedAt
+  id                      String            @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  userId                  String            @unique @db.Uuid
+  user                    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preferredLanguage       String            @default("ar") @db.VarChar(5)
+  notificationPreferences Json              @default("{\"sms\": true, \"whatsapp\": false}")
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
   vehicles                CustomerVehicle[]
 
   @@unique([id, userId])
-
   @@map("customer_profile")
 }
 
 // Canonical codes are immutable in PostgreSQL. Names are display labels, not fitment evidence.
 
 model VehicleMake {
-  id String @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
-  code String @unique @db.VarChar(48)
-  nameEn String @db.VarChar(120)
-  nameAr String @db.VarChar(120)
-  evidenceRef String @db.VarChar(128)
-  isActive Boolean @default(true)
-  version Int @default(1)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  models VehicleModel[]
-  vehicles CustomerVehicle[]
+  id                   String                     @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  code                 String                     @unique @db.VarChar(48)
+  nameEn               String                     @db.VarChar(120)
+  nameAr               String                     @db.VarChar(120)
+  evidenceRef          String                     @db.VarChar(128)
+  isActive             Boolean                    @default(true)
+  version              Int                        @default(1)
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+  models               VehicleModel[]
+  vehicles             CustomerVehicle[]
   offerFitmentCoverage OfferFitmentCoverage[]
-  capabilityCoverage BranchCapabilityCoverage[]
+  capabilityCoverage   BranchCapabilityCoverage[]
+
   @@index([isActive, code])
   @@map("vehicle_makes")
 }
 
 model VehicleModel {
-  id String @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
-  makeId String @db.Uuid
-  make VehicleMake @relation(fields: [makeId], references: [id], onDelete: Restrict)
-  code String @db.VarChar(48)
-  nameEn String @db.VarChar(120)
-  nameAr String @db.VarChar(120)
-  evidenceRef String @db.VarChar(128)
-  isActive Boolean @default(true)
-  version Int @default(1)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  vehicles CustomerVehicle[]
+  id                   String                     @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  makeId               String                     @db.Uuid
+  make                 VehicleMake                @relation(fields: [makeId], references: [id], onDelete: Restrict)
+  code                 String                     @db.VarChar(48)
+  nameEn               String                     @db.VarChar(120)
+  nameAr               String                     @db.VarChar(120)
+  evidenceRef          String                     @db.VarChar(128)
+  isActive             Boolean                    @default(true)
+  version              Int                        @default(1)
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+  vehicles             CustomerVehicle[]
   offerFitmentCoverage OfferFitmentCoverage[]
-  capabilityCoverage BranchCapabilityCoverage[]
+  capabilityCoverage   BranchCapabilityCoverage[]
+
   // Code is unique per make, not globally.
   @@unique([makeId, code])
   @@unique([id, makeId])
@@ -199,56 +199,59 @@ model VehicleModel {
 }
 
 model CustomerVehicle {
-  id String @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
-  ownerUserId String @db.Uuid
-  owner User @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
-  customerProfileId String @db.Uuid
-  customerProfile CustomerProfile @relation(fields: [customerProfileId, ownerUserId], references: [id, userId], onDelete: Restrict)
-  makeId String @db.Uuid
-  make VehicleMake @relation(fields: [makeId], references: [id], onDelete: Restrict)
-  modelId String @db.Uuid
-  model VehicleModel @relation(fields: [modelId, makeId], references: [id, makeId], onDelete: Restrict)
-  modelYear Int
-  version Int @default(1)
-  archivedAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  commands VehicleCommand[]
+  id                String           @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  ownerUserId       String           @db.Uuid
+  owner             User             @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+  customerProfileId String           @db.Uuid
+  customerProfile   CustomerProfile  @relation(fields: [customerProfileId, ownerUserId], references: [id, userId], onDelete: Restrict)
+  makeId            String           @db.Uuid
+  make              VehicleMake      @relation(fields: [makeId], references: [id], onDelete: Restrict)
+  modelId           String           @db.Uuid
+  model             VehicleModel     @relation(fields: [modelId, makeId], references: [id, makeId], onDelete: Restrict)
+  modelYear         Int
+  version           Int              @default(1)
+  archivedAt        DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  commands          VehicleCommand[]
+
   @@index([ownerUserId, archivedAt, createdAt, id])
   @@map("customer_vehicles")
 }
 
 model VehicleCommand {
-  commandId String @id @db.Uuid
-  actorUserId String @db.Uuid
-  actor User @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
-  domain String @db.VarChar(16)
-  action String @db.VarChar(24)
-  resourceId String @db.Uuid
-  vehicle CustomerVehicle? @relation(fields: [resourceId], references: [id], onDelete: Restrict)
-  fingerprint String @db.VarChar(64)
-  outcome String @db.VarChar(16)
-  httpStatus Int
-  errorCode String? @db.VarChar(64)
+  commandId     String           @id @db.Uuid
+  actorUserId   String           @db.Uuid
+  actor         User             @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  domain        String           @db.VarChar(16)
+  action        String           @db.VarChar(24)
+  resourceId    String           @db.Uuid
+  vehicle       CustomerVehicle? @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+  fingerprint   String           @db.VarChar(64)
+  outcome       String           @db.VarChar(16)
+  httpStatus    Int
+  errorCode     String?          @db.VarChar(64)
   resultVersion Int?
-  createdAt DateTime @default(now())
+  createdAt     DateTime         @default(now())
+
   @@index([actorUserId, domain, resourceId, createdAt])
   @@map("vehicle_commands")
 }
 
 model VehicleCatalogEntry {
-  commandId String @id @db.Uuid
-  actorUserId String @db.Uuid
-  actor User @relation("VehicleCatalogActor", fields: [actorUserId], references: [id], onDelete: Restrict)
-  domain String @default("CATALOG") @db.VarChar(16)
-  action String @db.VarChar(24)
-  resourceId String @db.Uuid
-  fingerprint String @db.VarChar(64)
-  outcome String @db.VarChar(16)
-  httpStatus Int
-  errorCode String? @db.VarChar(64)
+  commandId     String   @id @db.Uuid
+  actorUserId   String   @db.Uuid
+  actor         User     @relation("VehicleCatalogActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  domain        String   @default("CATALOG") @db.VarChar(16)
+  action        String   @db.VarChar(24)
+  resourceId    String   @db.Uuid
+  fingerprint   String   @db.VarChar(64)
+  outcome       String   @db.VarChar(16)
+  httpStatus    Int
+  errorCode     String?  @db.VarChar(64)
   resultVersion Int?
-  createdAt DateTime @default(now())
+  createdAt     DateTime @default(now())
+
   @@index([actorUserId, domain, resourceId, createdAt])
   @@map("vehicle_catalog_commands")
 }
@@ -434,29 +437,29 @@ model ProviderOrganization {
   version                      Int            @default(1)
 
   // Business Contact (Minimized, workshop business context only)
-  contactPersonName            String         @db.VarChar(128)
-  contactEmail                 String         @db.VarChar(255)
-  contactPhone                 String         @db.VarChar(20)
+  contactPersonName String @db.VarChar(128)
+  contactEmail      String @db.VarChar(255)
+  contactPhone      String @db.VarChar(20)
 
   // Maker-Checker & Audit Tracking
-  createdByUserId              String         @db.Uuid
-  createdByUser                User           @relation("ProviderCreatedBy", fields: [createdByUserId], references: [id])
-  submittedByUserId            String?        @db.Uuid
-  submittedByUser              User?          @relation("ProviderSubmittedBy", fields: [submittedByUserId], references: [id])
-  activatedByUserId            String?        @db.Uuid
-  activatedByUser              User?          @relation("ProviderActivatedBy", fields: [activatedByUserId], references: [id])
+  createdByUserId   String  @db.Uuid
+  createdByUser     User    @relation("ProviderCreatedBy", fields: [createdByUserId], references: [id])
+  submittedByUserId String? @db.Uuid
+  submittedByUser   User?   @relation("ProviderSubmittedBy", fields: [submittedByUserId], references: [id])
+  activatedByUserId String? @db.Uuid
+  activatedByUser   User?   @relation("ProviderActivatedBy", fields: [activatedByUserId], references: [id])
 
-  rejectionReason              String?        @db.Text
-  pauseReason                  String?        @db.Text
+  rejectionReason String? @db.Text
+  pauseReason     String? @db.Text
 
-  submittedAt                  DateTime?
-  activatedAt                  DateTime?
-  pausedAt                     DateTime?
-  createdAt                    DateTime       @default(now())
-  updatedAt                    DateTime       @updatedAt
+  submittedAt DateTime?
+  activatedAt DateTime?
+  pausedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  branches                     ProviderBranch[]
-  offers                       Offer[]
+  branches ProviderBranch[]
+  offers   Offer[]
 
   @@index([status, primaryCluster])
   @@index([createdByUserId])
@@ -468,41 +471,41 @@ model ProviderBranch {
   providerOrganizationId String               @db.Uuid
   providerOrganization   ProviderOrganization @relation(fields: [providerOrganizationId], references: [id], onDelete: Cascade)
 
-  branchCode             String               @db.VarChar(32)
-  nameEn                 String               @db.VarChar(128)
-  nameAr                 String               @db.VarChar(128)
-  cluster                CairoCluster
+  branchCode String       @db.VarChar(32)
+  nameEn     String       @db.VarChar(128)
+  nameAr     String       @db.VarChar(128)
+  cluster    CairoCluster
 
   // Physical Location & Coordinates
-  streetAddressEn        String               @db.VarChar(255)
-  streetAddressAr        String               @db.VarChar(255)
-  landmarkEn             String?              @db.VarChar(255)
-  landmarkAr             String?              @db.VarChar(255)
-  latitude               Decimal              @db.Decimal(9, 6)
-  longitude              Decimal              @db.Decimal(9, 6)
+  streetAddressEn String  @db.VarChar(255)
+  streetAddressAr String  @db.VarChar(255)
+  landmarkEn      String? @db.VarChar(255)
+  landmarkAr      String? @db.VarChar(255)
+  latitude        Decimal @db.Decimal(9, 6)
+  longitude       Decimal @db.Decimal(9, 6)
 
   // Contact Phone & Operating Hours
-  contactPhone           String               @db.VarChar(20)
-  operatingHours         Json
+  contactPhone   String @db.VarChar(20)
+  operatingHours Json
 
-  status                 BranchStatus         @default(DRAFT)
-  version                Int                  @default(1)
-  pauseReason            String?              @db.Text
-  rejectionReason        String?              @db.Text
+  status          BranchStatus @default(DRAFT)
+  version         Int          @default(1)
+  pauseReason     String?      @db.Text
+  rejectionReason String?      @db.Text
 
   // Vetting Verification Record (Operations Checker)
-  legalIdentityChecked    Boolean              @default(false)
-  physicalLocationChecked Boolean              @default(false)
-  contactAndHoursChecked  Boolean              @default(false)
-  evidenceDocumentRef     String?              @db.VarChar(128)
-  vettedByUserId          String?              @db.Uuid
-  vettedByUser            User?                @relation("BranchVettedBy", fields: [vettedByUserId], references: [id])
+  legalIdentityChecked    Boolean   @default(false)
+  physicalLocationChecked Boolean   @default(false)
+  contactAndHoursChecked  Boolean   @default(false)
+  evidenceDocumentRef     String?   @db.VarChar(128)
+  vettedByUserId          String?   @db.Uuid
+  vettedByUser            User?     @relation("BranchVettedBy", fields: [vettedByUserId], references: [id])
   vettedAt                DateTime?
 
-  createdAt              DateTime             @default(now())
-  updatedAt              DateTime             @updatedAt
-  offers Offer[]
-  capabilityVersions BranchCapabilityVersion[]
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+  offers              Offer[]
+  capabilityVersions  BranchCapabilityVersion[]
   currentCapabilities BranchCapabilityCurrent[]
 
   @@unique([providerOrganizationId, branchCode])
@@ -512,16 +515,16 @@ model ProviderBranch {
 }
 
 model ServiceCategory {
-  id          String              @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
-  code        String              @unique @db.VarChar(48)
-  nameEn      String              @db.VarChar(100)
-  nameAr      String              @db.VarChar(100)
-  sortOrder   Int                 @default(0)
-  isActive    Boolean             @default(true)
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
-  definitions ServiceDefinition[]
-  capabilityVersions BranchCapabilityVersion[]
+  id                  String                    @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  code                String                    @unique @db.VarChar(48)
+  nameEn              String                    @db.VarChar(100)
+  nameAr              String                    @db.VarChar(100)
+  sortOrder           Int                       @default(0)
+  isActive            Boolean                   @default(true)
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+  definitions         ServiceDefinition[]
+  capabilityVersions  BranchCapabilityVersion[]
   currentCapabilities BranchCapabilityCurrent[]
 
   @@index([isActive, sortOrder])
@@ -529,24 +532,24 @@ model ServiceCategory {
 }
 
 model ServiceDefinition {
-  id              String            @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
-  code            String            @unique @db.VarChar(64)
-  categoryId      String            @db.Uuid
-  category        ServiceCategory   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  nameEn          String            @db.VarChar(160)
-  nameAr          String            @db.VarChar(160)
-  scopeEn         String            @db.VarChar(1000)
-  scopeAr         String            @db.VarChar(1000)
+  id              String             @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  code            String             @unique @db.VarChar(64)
+  categoryId      String             @db.Uuid
+  category        ServiceCategory    @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  nameEn          String             @db.VarChar(160)
+  nameAr          String             @db.VarChar(160)
+  scopeEn         String             @db.VarChar(1000)
+  scopeAr         String             @db.VarChar(1000)
   pricingMode     ServicePricingMode
-  itemSku         String?           @db.VarChar(80)
-  isActive        Boolean           @default(true)
-  version         Int               @default(1)
-  createdByUserId String            @db.Uuid
-  createdByUser   User              @relation("ServiceDefinitionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  updatedByUserId String            @db.Uuid
-  updatedByUser   User              @relation("ServiceDefinitionUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  itemSku         String?            @db.VarChar(80)
+  isActive        Boolean            @default(true)
+  version         Int                @default(1)
+  createdByUserId String             @db.Uuid
+  createdByUser   User               @relation("ServiceDefinitionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  updatedByUserId String             @db.Uuid
+  updatedByUser   User               @relation("ServiceDefinitionUpdatedBy", fields: [updatedByUserId], references: [id], onDelete: Restrict)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
   offers          Offer[]
   revisions       OfferRevision[]
 
@@ -555,25 +558,25 @@ model ServiceDefinition {
 }
 
 model Offer {
-  id                        String               @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
-  providerOrganizationId    String               @db.Uuid
-  providerOrganization      ProviderOrganization @relation(fields: [providerOrganizationId], references: [id], onDelete: Restrict)
-  branchId                  String               @db.Uuid
-  branch                    ProviderBranch       @relation(fields: [branchId, providerOrganizationId], references: [id, providerOrganizationId], onDelete: Restrict)
-  serviceDefinitionId       String               @db.Uuid
-  serviceDefinition         ServiceDefinition    @relation(fields: [serviceDefinitionId], references: [id], onDelete: Restrict)
-  createdByUserId           String               @db.Uuid
-  createdByUser             User                 @relation("OfferCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  currentApprovedRevisionId String?              @db.Uuid
-  currentApprovedRevision   OfferRevision?       @relation("CurrentApprovedOfferRevision", fields: [currentApprovedRevisionId, id], references: [id, offerId], onDelete: Restrict)
-  revisions                 OfferRevision[]      @relation("OfferRevisions")
-  publication               OfferPublication?
-  publicationCommands       OfferPublicationCommand[]
-  nextRevisionNumber        Int                  @default(2)
-  creationRequestId          String               @unique @db.Uuid
-  creationRequestFingerprint String               @db.VarChar(64)
-  createdAt                 DateTime             @default(now())
-  updatedAt                 DateTime             @updatedAt
+  id                         String                    @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  providerOrganizationId     String                    @db.Uuid
+  providerOrganization       ProviderOrganization      @relation(fields: [providerOrganizationId], references: [id], onDelete: Restrict)
+  branchId                   String                    @db.Uuid
+  branch                     ProviderBranch            @relation(fields: [branchId, providerOrganizationId], references: [id, providerOrganizationId], onDelete: Restrict)
+  serviceDefinitionId        String                    @db.Uuid
+  serviceDefinition          ServiceDefinition         @relation(fields: [serviceDefinitionId], references: [id], onDelete: Restrict)
+  createdByUserId            String                    @db.Uuid
+  createdByUser              User                      @relation("OfferCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  currentApprovedRevisionId  String?                   @db.Uuid
+  currentApprovedRevision    OfferRevision?            @relation("CurrentApprovedOfferRevision", fields: [currentApprovedRevisionId, id], references: [id, offerId], onDelete: Restrict)
+  revisions                  OfferRevision[]           @relation("OfferRevisions")
+  publication                OfferPublication?
+  publicationCommands        OfferPublicationCommand[]
+  nextRevisionNumber         Int                       @default(2)
+  creationRequestId          String                    @unique @db.Uuid
+  creationRequestFingerprint String                    @db.VarChar(64)
+  createdAt                  DateTime                  @default(now())
+  updatedAt                  DateTime                  @updatedAt
 
   @@unique([id, providerOrganizationId])
   @@index([providerOrganizationId, branchId, createdAt])
@@ -581,69 +584,69 @@ model Offer {
 }
 
 model OfferRevision {
-  id                      String                 @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
-  offerId                 String                 @db.Uuid
-  offer                   Offer                  @relation("OfferRevisions", fields: [offerId], references: [id], onDelete: Restrict)
-  revisionNumber          Int
-  status                  OfferRevisionStatus    @default(DRAFT)
-  version                 Int                    @default(1)
-  requestId               String                 @unique @db.Uuid
-  serviceDefinitionId     String                 @db.Uuid
-  serviceDefinition       ServiceDefinition      @relation(fields: [serviceDefinitionId], references: [id], onDelete: Restrict)
-  categoryCode            String                 @db.VarChar(48)
-  categoryNameEn          String                 @db.VarChar(100)
-  categoryNameAr          String                 @db.VarChar(100)
-  serviceCode             String                 @db.VarChar(64)
-  serviceNameEn           String                 @db.VarChar(160)
-  serviceNameAr           String                 @db.VarChar(160)
-  serviceScopeEn          String                 @db.VarChar(1000)
-  serviceScopeAr          String                 @db.VarChar(1000)
-  titleEn                 String                 @db.VarChar(160)
-  titleAr                 String                 @db.VarChar(160)
-  includedLaborEn         String                 @db.VarChar(1000)
-  includedLaborAr         String                 @db.VarChar(1000)
-  includedPartsEn         String                 @db.VarChar(1000)
-  includedPartsAr         String                 @db.VarChar(1000)
-  excludedLaborEn         String                 @db.VarChar(1000)
-  excludedLaborAr         String                 @db.VarChar(1000)
-  excludedPartsEn         String                 @db.VarChar(1000)
-  excludedPartsAr         String                 @db.VarChar(1000)
-  bookingRule             OfferBookingRule
-  durationMinutes         Int
-  validFrom               DateTime
-  validUntil              DateTime
-  normalPriceMinor        BigInt
-  customerPriceMinor      BigInt
-  evidencePacketId        String                 @db.VarChar(64)
-  evidenceType            OfferEvidenceType
-  evidenceDate            DateTime
-  priceBasisNotes         String                 @db.VarChar(1000)
-  commercialTermsPacketId String                 @db.VarChar(64)
-  commercialTermsAgreedAt DateTime
-  commissionBasis         OfferCommissionBasis
-  commissionRateBps       Int
-  fitmentMode             OfferFitmentMode?
-  fitmentEvidenceRef      String?                @db.VarChar(128)
-  fitmentAllVariantsAttested Boolean             @default(false)
-  fitmentScopePriceAttested Boolean              @default(false)
-  fitmentCoverage         OfferFitmentCoverage[]
-  createdByUserId         String                 @db.Uuid
-  createdByUser           User                   @relation("OfferRevisionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  submittedByUserId       String?                @db.Uuid
-  submittedByUser         User?                  @relation("OfferRevisionSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: Restrict)
-  submittedAt             DateTime?
-  decidedByUserId         String?                @db.Uuid
-  decidedByUser           User?                  @relation("OfferRevisionDecidedBy", fields: [decidedByUserId], references: [id], onDelete: Restrict)
-  decidedAt               DateTime?
-  rejectionReason         String?                @db.VarChar(1000)
-  evidenceInspected       Boolean                @default(false)
-  priceVerified           Boolean                @default(false)
-  scopeVerified           Boolean                @default(false)
-  providerConsentVerified Boolean                @default(false)
-  currentForOffers        Offer[]                @relation("CurrentApprovedOfferRevision")
-  pinnedByPublications    OfferPublication[]     @relation("PinnedPublicationRevision")
-  createdAt               DateTime               @default(now())
-  updatedAt               DateTime               @updatedAt
+  id                         String                 @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  offerId                    String                 @db.Uuid
+  offer                      Offer                  @relation("OfferRevisions", fields: [offerId], references: [id], onDelete: Restrict)
+  revisionNumber             Int
+  status                     OfferRevisionStatus    @default(DRAFT)
+  version                    Int                    @default(1)
+  requestId                  String                 @unique @db.Uuid
+  serviceDefinitionId        String                 @db.Uuid
+  serviceDefinition          ServiceDefinition      @relation(fields: [serviceDefinitionId], references: [id], onDelete: Restrict)
+  categoryCode               String                 @db.VarChar(48)
+  categoryNameEn             String                 @db.VarChar(100)
+  categoryNameAr             String                 @db.VarChar(100)
+  serviceCode                String                 @db.VarChar(64)
+  serviceNameEn              String                 @db.VarChar(160)
+  serviceNameAr              String                 @db.VarChar(160)
+  serviceScopeEn             String                 @db.VarChar(1000)
+  serviceScopeAr             String                 @db.VarChar(1000)
+  titleEn                    String                 @db.VarChar(160)
+  titleAr                    String                 @db.VarChar(160)
+  includedLaborEn            String                 @db.VarChar(1000)
+  includedLaborAr            String                 @db.VarChar(1000)
+  includedPartsEn            String                 @db.VarChar(1000)
+  includedPartsAr            String                 @db.VarChar(1000)
+  excludedLaborEn            String                 @db.VarChar(1000)
+  excludedLaborAr            String                 @db.VarChar(1000)
+  excludedPartsEn            String                 @db.VarChar(1000)
+  excludedPartsAr            String                 @db.VarChar(1000)
+  bookingRule                OfferBookingRule
+  durationMinutes            Int
+  validFrom                  DateTime
+  validUntil                 DateTime
+  normalPriceMinor           BigInt
+  customerPriceMinor         BigInt
+  evidencePacketId           String                 @db.VarChar(64)
+  evidenceType               OfferEvidenceType
+  evidenceDate               DateTime
+  priceBasisNotes            String                 @db.VarChar(1000)
+  commercialTermsPacketId    String                 @db.VarChar(64)
+  commercialTermsAgreedAt    DateTime
+  commissionBasis            OfferCommissionBasis
+  commissionRateBps          Int
+  fitmentMode                OfferFitmentMode?
+  fitmentEvidenceRef         String?                @db.VarChar(128)
+  fitmentAllVariantsAttested Boolean                @default(false)
+  fitmentScopePriceAttested  Boolean                @default(false)
+  fitmentCoverage            OfferFitmentCoverage[]
+  createdByUserId            String                 @db.Uuid
+  createdByUser              User                   @relation("OfferRevisionCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  submittedByUserId          String?                @db.Uuid
+  submittedByUser            User?                  @relation("OfferRevisionSubmittedBy", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  submittedAt                DateTime?
+  decidedByUserId            String?                @db.Uuid
+  decidedByUser              User?                  @relation("OfferRevisionDecidedBy", fields: [decidedByUserId], references: [id], onDelete: Restrict)
+  decidedAt                  DateTime?
+  rejectionReason            String?                @db.VarChar(1000)
+  evidenceInspected          Boolean                @default(false)
+  priceVerified              Boolean                @default(false)
+  scopeVerified              Boolean                @default(false)
+  providerConsentVerified    Boolean                @default(false)
+  currentForOffers           Offer[]                @relation("CurrentApprovedOfferRevision")
+  pinnedByPublications       OfferPublication[]     @relation("PinnedPublicationRevision")
+  createdAt                  DateTime               @default(now())
+  updatedAt                  DateTime               @updatedAt
 
   @@unique([offerId, revisionNumber])
   @@unique([id, offerId])
@@ -653,18 +656,18 @@ model OfferRevision {
 }
 
 model OfferPublication {
-  offerId           String                 @id @db.Uuid
-  offer             Offer                  @relation(fields: [offerId], references: [id], onDelete: Restrict)
-  status            OfferPublicationStatus
-  pinnedRevisionId  String?                @db.Uuid
-  pinnedRevision    OfferRevision?         @relation("PinnedPublicationRevision", fields: [pinnedRevisionId, offerId], references: [id, offerId], onDelete: Restrict)
-  version           Int
-  lastActorUserId   String                 @db.Uuid
-  lastActorUser     User                   @relation("PublicationChangedBy", fields: [lastActorUserId], references: [id], onDelete: Restrict)
-  publishedAt       DateTime?
-  unpublishedAt     DateTime?
-  createdAt         DateTime               @default(now())
-  updatedAt         DateTime               @updatedAt
+  offerId          String                 @id @db.Uuid
+  offer            Offer                  @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  status           OfferPublicationStatus
+  pinnedRevisionId String?                @db.Uuid
+  pinnedRevision   OfferRevision?         @relation("PinnedPublicationRevision", fields: [pinnedRevisionId, offerId], references: [id, offerId], onDelete: Restrict)
+  version          Int
+  lastActorUserId  String                 @db.Uuid
+  lastActorUser    User                   @relation("PublicationChangedBy", fields: [lastActorUserId], references: [id], onDelete: Restrict)
+  publishedAt      DateTime?
+  unpublishedAt    DateTime?
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
 
   @@index([status, pinnedRevisionId])
   @@map("offer_publications")
@@ -710,30 +713,30 @@ model OfferFitmentCoverage {
 }
 
 model BranchCapabilityVersion {
-  id                String                 @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
-  branchId          String                 @db.Uuid
-  branch            ProviderBranch         @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  categoryId        String                 @db.Uuid
-  category          ServiceCategory        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  id                String                     @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  branchId          String                     @db.Uuid
+  branch            ProviderBranch             @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  categoryId        String                     @db.Uuid
+  category          ServiceCategory            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   sequenceNumber    Int
-  status            BranchCapabilityStatus @default(DRAFT)
-  version           Int                    @default(1)
-  evidenceRef       String?                @db.VarChar(128)
-  attested          Boolean                @default(false)
-  createdByUserId   String                 @db.Uuid
-  createdByUser     User                   @relation("CapabilityCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  submittedByUserId String?                @db.Uuid
-  submittedByUser   User?                  @relation("CapabilitySubmittedBy", fields: [submittedByUserId], references: [id], onDelete: Restrict)
+  status            BranchCapabilityStatus     @default(DRAFT)
+  version           Int                        @default(1)
+  evidenceRef       String?                    @db.VarChar(128)
+  attested          Boolean                    @default(false)
+  createdByUserId   String                     @db.Uuid
+  createdByUser     User                       @relation("CapabilityCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  submittedByUserId String?                    @db.Uuid
+  submittedByUser   User?                      @relation("CapabilitySubmittedBy", fields: [submittedByUserId], references: [id], onDelete: Restrict)
   submittedAt       DateTime?
-  decidedByUserId   String?                @db.Uuid
-  decidedByUser     User?                  @relation("CapabilityDecidedBy", fields: [decidedByUserId], references: [id], onDelete: Restrict)
+  decidedByUserId   String?                    @db.Uuid
+  decidedByUser     User?                      @relation("CapabilityDecidedBy", fields: [decidedByUserId], references: [id], onDelete: Restrict)
   decidedAt         DateTime?
-  rejectionReason   String?                @db.VarChar(1000)
+  rejectionReason   String?                    @db.VarChar(1000)
   withdrawnAt       DateTime?
-  createdAt         DateTime               @default(now())
-  updatedAt         DateTime               @updatedAt
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
   coverage          BranchCapabilityCoverage[]
-  currentFor        BranchCapabilityCurrent[] @relation("CurrentCapabilityVersion")
+  currentFor        BranchCapabilityCurrent[]  @relation("CurrentCapabilityVersion")
 
   @@unique([branchId, categoryId, sequenceNumber])
   @@unique([id, branchId, categoryId])
