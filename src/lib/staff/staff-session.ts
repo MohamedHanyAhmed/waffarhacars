@@ -111,10 +111,10 @@ export async function resolveStaffSession(
       where: { id: sessionData.user.id },
       include: {
         internalStaffMembership: true,
-        twofactors: {
-          take: 1,
-          orderBy: { id: "desc" },
-        },
+        // All enrollment rows, not one chosen by UUID order. TwoFactor carries no
+        // timestamp, so `orderBy: { id: "desc" }` sorted UUIDs and picked an
+        // arbitrary row for users holding more than one.
+        twofactors: true,
       },
     });
 
@@ -138,7 +138,11 @@ export async function resolveStaffSession(
     }
 
     const membership = user.internalStaffMembership;
-    const twoFactor = user.twofactors[0] || null;
+    // A verified enrollment decides the lifecycle state whenever one exists; only
+    // when none does are the pending rows consulted, and those are equivalent for
+    // the purposes below.
+    const twoFactor =
+      user.twofactors.find((entry) => entry.verified === true) || user.twofactors[0] || null;
 
     const state = resolveStaffLifecycleState({
       isSuspended: user.isSuspended,

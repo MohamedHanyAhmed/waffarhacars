@@ -78,6 +78,8 @@ describe("Server Auth Environment Validation", () => {
         PHONE_ALIAS_HMAC_KEY: VALID_PROD_ALIAS,
         PHONE_LOOKUP_HMAC_KEY: VALID_PROD_LOOKUP,
         STAFF_LOGIN_HMAC_KEY: VALID_PROD_STAFF_LOGIN,
+        // Required in production, and checked before the SMS gate.
+        TRUSTED_PROXY_HOPS: "1",
       })
     ).toThrow(
       "Configuration error: Production runtime requires an active, implemented SMS aggregator."
@@ -98,6 +100,8 @@ describe("Server Auth Environment Validation", () => {
           PHONE_LOOKUP_HMAC_KEY: VALID_PROD_LOOKUP,
           STAFF_LOGIN_HMAC_KEY: VALID_PROD_STAFF_LOGIN,
           OTP_SMS_PROVIDER: provider,
+          // Required in production, and checked before the SMS gate.
+          TRUSTED_PROXY_HOPS: "1",
         })
       ).toThrow(
         "Configuration error: Production runtime requires an active, implemented SMS aggregator."
@@ -644,6 +648,104 @@ describe("Server Auth Environment Validation", () => {
         process.env.APP_DATA_BACKEND = prevBackend;
         resetServerEnvCache();
       }
+    });
+  });
+
+  describe("Trusted proxy hop configuration", () => {
+    // A production deployment left at TRUSTED_PROXY_HOPS=0 resolves every request to
+    // the loopback fallback, so all per-IP rate-limit buckets collapse into one shared
+    // key and the IP limiter becomes a platform-wide denial of service.
+    const productionBase = {
+      APP_RUNTIME_PROFILE: "production",
+      APP_DATA_BACKEND: "postgres",
+      DATABASE_URL: VALID_POSTGRES_URL,
+      BETTER_AUTH_SECRET: VALID_PROD_SECRET,
+      BETTER_AUTH_URL: "https://app.waffarhacars.com",
+      OTP_PEPPER_SECRET: VALID_PROD_PEPPER,
+      PHONE_ALIAS_HMAC_KEY: VALID_PROD_ALIAS,
+      PHONE_LOOKUP_HMAC_KEY: VALID_PROD_LOOKUP,
+      STAFF_LOGIN_HMAC_KEY: VALID_PROD_STAFF_LOGIN,
+    };
+
+    it("rejects production with zero trusted proxy hops", () => {
+      expect(() => validateServerEnv({ ...productionBase, TRUSTED_PROXY_HOPS: "0" })).toThrow(
+        "Configuration error: TRUSTED_PROXY_HOPS must be at least 1 in production."
+      );
+    });
+
+    it("rejects production when the hop count is simply absent", () => {
+      // The schema default is 0, so an unset variable must fail exactly as "0" does
+      // rather than silently selecting the unsafe value.
+      expect(() => validateServerEnv({ ...productionBase })).toThrow(
+        "Configuration error: TRUSTED_PROXY_HOPS must be at least 1 in production."
+      );
+    });
+
+    it("passes the hop check and reaches the SMS provider gate once hops are set", () => {
+      // Proves the rule is ordered before the SMS gate rather than being dead code
+      // behind it: with valid hops, the next production blocker is the provider.
+      expect(() => validateServerEnv({ ...productionBase, TRUSTED_PROXY_HOPS: "1" })).toThrow(
+        /Production runtime requires an active, implemented SMS aggregator/
+      );
+    });
+
+    it("accepts showcase with zero trusted proxy hops for direct local serving", () => {
+      const env = validateServerEnv({
+        APP_RUNTIME_PROFILE: "showcase",
+        APP_DATA_BACKEND: "demo",
+        TRUSTED_PROXY_HOPS: "0",
+      });
+      expect(env.TRUSTED_PROXY_HOPS).toBe(0);
+    });
+
+    it("carries a configured hop count through unchanged", () => {
+      const env = validateServerEnv({
+        APP_RUNTIME_PROFILE: "showcase",
+        APP_DATA_BACKEND: "demo",
+        TRUSTED_PROXY_HOPS: "2",
+      });
+      expect(env.TRUSTED_PROXY_HOPS).toBe(2);
+    });
+  });
+
+  describe("SMS spend controls", () => {
+    const showcaseBase = {
+      APP_RUNTIME_PROFILE: "showcase",
+      APP_DATA_BACKEND: "demo",
+    };
+
+    it("defaults to a bounded per-phone and platform budget with dispatch enabled", () => {
+      const env = validateServerEnv({ ...showcaseBase });
+      expect(env.OTP_SMS_DAILY_CAP_PER_PHONE).toBe(10);
+      expect(env.OTP_SMS_GLOBAL_DAILY_CAP).toBe(5000);
+      expect(env.OTP_SMS_DISPATCH_ENABLED).toBe(true);
+    });
+
+    it("accepts explicit caps and the kill switch", () => {
+      const env = validateServerEnv({
+        ...showcaseBase,
+        OTP_SMS_DAILY_CAP_PER_PHONE: "3",
+        OTP_SMS_GLOBAL_DAILY_CAP: "250",
+        OTP_SMS_DISPATCH_ENABLED: "false",
+      });
+      expect(env.OTP_SMS_DAILY_CAP_PER_PHONE).toBe(3);
+      expect(env.OTP_SMS_GLOBAL_DAILY_CAP).toBe(250);
+      expect(env.OTP_SMS_DISPATCH_ENABLED).toBe(false);
+    });
+
+    it("rejects a zero or negative per-phone cap rather than disabling the limit", () => {
+      expect(() =>
+        validateServerEnv({ ...showcaseBase, OTP_SMS_DAILY_CAP_PER_PHONE: "0" })
+      ).toThrow("Configuration error: Invalid server environment configuration.");
+      expect(() => validateServerEnv({ ...showcaseBase, OTP_SMS_GLOBAL_DAILY_CAP: "-1" })).toThrow(
+        "Configuration error: Invalid server environment configuration."
+      );
+    });
+
+    it("rejects a non-boolean kill switch value instead of coercing it", () => {
+      expect(() => validateServerEnv({ ...showcaseBase, OTP_SMS_DISPATCH_ENABLED: "no" })).toThrow(
+        "Configuration error: Invalid server environment configuration."
+      );
     });
   });
 });

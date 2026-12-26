@@ -23,9 +23,13 @@ const MAX_FORWARDED_ENTRIES = 20;
  *   Bounds header length (<= 512) and entry count (<= 20).
  *   Picks the IP at `entries.length - trustedHops` from the right boundary.
  *   Validates address strictly with node:net `isIP`.
- *   Falls back to "127.0.0.1" if unparseable or invalid.
+ *   Falls back to "127.0.0.1" if unparseable, invalid, or shorter than trustedHops.
+ *
+ * This is the ONLY approved client-IP resolver. Never read X-Forwarded-For or
+ * X-Real-IP directly: doing so ignores TRUSTED_PROXY_HOPS and accepts a spoofed
+ * value from any caller.
  */
-export function getClientIp(req: NextRequest): string {
+export function resolveClientIpFromHeaders(headers: Headers): string {
   const env = getServerEnv();
   const trustedHops = env.TRUSTED_PROXY_HOPS;
 
@@ -34,7 +38,7 @@ export function getClientIp(req: NextRequest): string {
     return "127.0.0.1";
   }
 
-  const forwarded = req.headers.get("x-forwarded-for");
+  const forwarded = headers.get("x-forwarded-for");
   if (forwarded) {
     if (forwarded.length > MAX_FORWARDED_HEADER_LENGTH) {
       return "127.0.0.1";
@@ -49,7 +53,14 @@ export function getClientIp(req: NextRequest): string {
       return "127.0.0.1";
     }
 
-    const candidate = parts.length >= trustedHops ? parts[parts.length - trustedHops] : parts[0];
+    // Fewer entries than trusted hops means the chain is shorter than the proxy
+    // topology promises: the leftmost entry is then attacker-supplied rather than
+    // appended by a trusted proxy, so refuse it instead of falling back to it.
+    if (parts.length < trustedHops) {
+      return "127.0.0.1";
+    }
+
+    const candidate = parts[parts.length - trustedHops];
 
     if (candidate && isIP(candidate) !== 0) {
       return candidate;
@@ -57,7 +68,7 @@ export function getClientIp(req: NextRequest): string {
     return "127.0.0.1";
   }
 
-  const realIp = req.headers.get("x-real-ip");
+  const realIp = headers.get("x-real-ip");
   if (realIp) {
     const trimmed = realIp.trim();
     if (trimmed.length <= 45 && isIP(trimmed) !== 0) {
@@ -66,6 +77,13 @@ export function getClientIp(req: NextRequest): string {
   }
 
   return "127.0.0.1";
+}
+
+/**
+ * Request-scoped convenience wrapper over `resolveClientIpFromHeaders`.
+ */
+export function getClientIp(req: NextRequest): string {
+  return resolveClientIpFromHeaders(req.headers);
 }
 
 /**
@@ -146,4 +164,37 @@ export async function checkRateLimit(
     allowed: false,
     retryAfterSeconds,
   };
+}
+
+/**
+ * Reads a fixed-window counter WITHOUT consuming from it.
+ *
+ * For budgets that must only be charged when the metered action actually happens
+ * (an SMS dispatch, say), so that requests rejected earlier in the pipeline do not
+ * silently eat the allowance. Pair it with `checkRateLimit` at the point of the
+ * action itself, which performs the atomic consume and settles any race.
+ *
+ * An expired or absent bucket reports the full budget as available.
+ */
+export async function peekRateLimit(key: string, limit: number): Promise<RateLimitResult> {
+  const prisma = getPrisma();
+
+  const rows = await prisma.$queryRaw<Array<{ points: number; expireAt: Date }>>`
+    SELECT "points", "expireAt" FROM "rate_limit_bucket"
+    WHERE "key" = ${key} AND "expireAt" > NOW()
+    LIMIT 1
+  `;
+
+  if (!rows || rows.length === 0) {
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+
+  const { points, expireAt } = rows[0];
+
+  if (points < limit) {
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+
+  const remainingMs = Math.max(0, new Date(expireAt).getTime() - Date.now());
+  return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil(remainingMs / 1000)) };
 }

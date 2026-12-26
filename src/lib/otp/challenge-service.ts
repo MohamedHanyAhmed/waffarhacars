@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { getPrisma } from "../db";
 import { getServerEnv } from "../env";
+import { checkRateLimit, peekRateLimit } from "../rate-limit";
 import { getSmsAdapter } from "../sms/factory";
 import { OtpPurpose, OtpChallengeStatus, type OtpChallenge } from "@/generated/prisma/client";
 
@@ -8,6 +9,19 @@ export const OTP_VALIDITY_SECONDS = 180;
 export const OTP_COOLDOWN_SECONDS = 60;
 export const OTP_MAX_ATTEMPTS = 3;
 export const OTP_LOCKOUT_SECONDS = 900; // 15 minutes bounded lockout
+export const OTP_SMS_BUDGET_WINDOW_SECONDS = 86400; // rolling 24h spend window
+
+/** Rate-limit bucket key for the per-number daily SMS budget. */
+export function phoneSmsBudgetKey(phoneLookupHash: string): string {
+  return `sms:phone:24h:${phoneLookupHash}`;
+}
+
+/**
+ * Rate-limit bucket key for the platform-wide daily SMS budget.
+ * A single shared key is deliberate: it bounds total aggregator spend when an
+ * attacker rotates through numbers, which per-number limits cannot do.
+ */
+export const GLOBAL_SMS_BUDGET_KEY = "sms:global:24h";
 
 export function getOtpDispatchTimeoutMs(): number {
   return getServerEnv().OTP_DISPATCH_TIMEOUT_MS;
@@ -26,7 +40,10 @@ export type RequestOtpResult =
   | { success: false; error: "PHONE_LOCKED"; retryAfterSeconds: number }
   | { success: false; error: "SMS_DELIVERY_FAILED"; errorCategory?: string }
   | { success: false; error: "DISPATCH_SUPERSEDED" }
-  | { success: false; error: "DISPATCH_LOST_RACE" };
+  | { success: false; error: "DISPATCH_LOST_RACE" }
+  | { success: false; error: "DISPATCH_DISABLED" }
+  | { success: false; error: "PHONE_DAILY_CAP_REACHED"; retryAfterSeconds: number }
+  | { success: false; error: "GLOBAL_DAILY_CAP_REACHED"; retryAfterSeconds: number };
 
 export type VerifyOtpResult =
   | { success: true }
@@ -113,9 +130,50 @@ export async function requestOtpChallenge(
   options?: { timeoutMs?: number }
 ): Promise<RequestOtpResult> {
   const prisma = getPrisma();
+  const env = getServerEnv();
   const phoneLookupHash = computePhoneLookupHash(canonicalE164);
   const now = new Date();
   const dispatchTimeoutMs = options?.timeoutMs ?? getOtpDispatchTimeoutMs();
+
+  // Operational kill switch: stop all dispatch without a redeploy.
+  if (!env.OTP_SMS_DISPATCH_ENABLED) {
+    return { success: false, error: "DISPATCH_DISABLED" };
+  }
+
+  // Phase 0: SMS spend budgets, read-only.
+  //
+  // These are checked before a challenge row is allocated so that a capped request
+  // neither burns a challenge slot nor starts a cooldown, and they are only charged
+  // later, immediately before the aggregator call (Phase 1b). Requests rejected in
+  // between for cooldown or lockout therefore cost no budget.
+  const globalBudget = await peekRateLimit(GLOBAL_SMS_BUDGET_KEY, env.OTP_SMS_GLOBAL_DAILY_CAP);
+  if (!globalBudget.allowed) {
+    console.error(
+      JSON.stringify({
+        event: "otp_global_sms_cap_reached",
+        cap: env.OTP_SMS_GLOBAL_DAILY_CAP,
+        retryAfterSeconds: globalBudget.retryAfterSeconds,
+        timestamp: new Date().toISOString(),
+      })
+    );
+    return {
+      success: false,
+      error: "GLOBAL_DAILY_CAP_REACHED",
+      retryAfterSeconds: globalBudget.retryAfterSeconds,
+    };
+  }
+
+  const phoneBudget = await peekRateLimit(
+    phoneSmsBudgetKey(phoneLookupHash),
+    env.OTP_SMS_DAILY_CAP_PER_PHONE
+  );
+  if (!phoneBudget.allowed) {
+    return {
+      success: false,
+      error: "PHONE_DAILY_CAP_REACHED",
+      retryAfterSeconds: phoneBudget.retryAfterSeconds,
+    };
+  }
 
   const code = generateOtpCode();
   const codeHash = computeCodeHash(code);
@@ -276,6 +334,63 @@ export async function requestOtpChallenge(
 
   if (prep.action === "REJECT") {
     return prep.result;
+  }
+
+  // Phase 1b: Charge the SMS budgets now that a dispatch is certain.
+  //
+  // This is the atomic consume that settles races against the Phase 0 peek. On
+  // rejection the allocated PENDING challenge is retired as SUPERSEDED so it does
+  // not hold the unique constraint slot or block the next request; the previous
+  // ACTIVE challenge is deliberately left untouched and stays verifiable.
+  const retirePendingForBudget = async (): Promise<void> => {
+    await prisma.otpChallenge.updateMany({
+      where: {
+        id: prep.pendingId,
+        dispatchId: prep.dispatchId,
+        status: OtpChallengeStatus.PENDING,
+      },
+      data: {
+        status: OtpChallengeStatus.SUPERSEDED,
+        dispatchLeaseExpiresAt: null,
+        updatedAt: new Date(),
+      },
+    });
+  };
+
+  const globalCharge = await checkRateLimit(
+    GLOBAL_SMS_BUDGET_KEY,
+    env.OTP_SMS_GLOBAL_DAILY_CAP,
+    OTP_SMS_BUDGET_WINDOW_SECONDS
+  );
+  if (!globalCharge.allowed) {
+    await retirePendingForBudget();
+    console.error(
+      JSON.stringify({
+        event: "otp_global_sms_cap_reached",
+        cap: env.OTP_SMS_GLOBAL_DAILY_CAP,
+        retryAfterSeconds: globalCharge.retryAfterSeconds,
+        timestamp: new Date().toISOString(),
+      })
+    );
+    return {
+      success: false,
+      error: "GLOBAL_DAILY_CAP_REACHED",
+      retryAfterSeconds: globalCharge.retryAfterSeconds,
+    };
+  }
+
+  const phoneCharge = await checkRateLimit(
+    phoneSmsBudgetKey(phoneLookupHash),
+    env.OTP_SMS_DAILY_CAP_PER_PHONE,
+    OTP_SMS_BUDGET_WINDOW_SECONDS
+  );
+  if (!phoneCharge.allowed) {
+    await retirePendingForBudget();
+    return {
+      success: false,
+      error: "PHONE_DAILY_CAP_REACHED",
+      retryAfterSeconds: phoneCharge.retryAfterSeconds,
+    };
   }
 
   // Phase 2: Synchronous SMS Delivery with AbortController, timeout, and signal cancellation

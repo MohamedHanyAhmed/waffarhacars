@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 import { sanitizeReturnUrl } from "@/lib/security/redirect";
 import { validateRequestOrigin } from "@/lib/security/origin";
-import { getClientIp } from "@/lib/rate-limit";
+import { getClientIp, resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { resetServerEnvCache } from "@/lib/env";
 
 describe("Redirect URL Sanitization (Open Redirect Prevention)", () => {
@@ -194,5 +194,40 @@ describe("Client IP Resolution & Trusted Proxy Configuration", () => {
 
     const ip = getClientIp(req);
     expect(ip).toBe("203.0.113.195");
+  });
+
+  it("refuses a chain shorter than the configured hop count", () => {
+    // Previously this fell back to parts[0], which is attacker-supplied whenever the
+    // chain is shorter than the proxy topology promises: a direct caller sending a
+    // single forged entry could choose their own rate-limit bucket.
+    process.env.TRUSTED_PROXY_HOPS = "2";
+    resetServerEnvCache();
+
+    const req = new NextRequest("http://localhost:3000/test", {
+      headers: { "x-forwarded-for": "198.51.100.1" },
+    });
+
+    expect(getClientIp(req)).toBe("127.0.0.1");
+  });
+
+  it("resolves from a bare Headers object identically to a request", () => {
+    process.env.TRUSTED_PROXY_HOPS = "1";
+    resetServerEnvCache();
+
+    const headers = new Headers({ "x-forwarded-for": "198.51.100.1, 203.0.113.195" });
+    expect(resolveClientIpFromHeaders(headers)).toBe("203.0.113.195");
+  });
+
+  it("ignores forged headers on the headers-based path when hops are 0", () => {
+    // The audit fingerprint path in the DAL goes through this resolver, so a caller
+    // must not be able to choose the IP recorded against their denial events.
+    process.env.TRUSTED_PROXY_HOPS = "0";
+    resetServerEnvCache();
+
+    const headers = new Headers({
+      "x-forwarded-for": "198.51.100.1",
+      "x-real-ip": "10.0.0.1",
+    });
+    expect(resolveClientIpFromHeaders(headers)).toBe("127.0.0.1");
   });
 });
