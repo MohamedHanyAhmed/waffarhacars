@@ -2,59 +2,29 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-export const EXCEPTION_EXPIRES_AT = "2026-11-08T23:59:59.000Z";
-export const EXCEPTION_ADVISORY = "https://github.com/advisories/GHSA-vfj7-8cjw-p6xm";
-
-// Exact npm audit propagation observed on the pinned lockfile. Any changed node or
-// edge requires a fresh security review rather than silently widening the exception.
-const ALLOWED_HIGH = Object.freeze({
-  braces: {
-    direct: false,
-    via: ["GHSA-vfj7-8cjw-p6xm"],
-    effects: ["chokidar", "micromatch"],
-    nodes: ["node_modules/braces"],
-  },
-  micromatch: {
-    direct: false,
-    via: ["braces"],
-    effects: ["fast-glob", "tailwindcss"],
-    nodes: ["node_modules/micromatch"],
-  },
-  chokidar: {
-    direct: false,
-    via: ["braces"],
-    effects: ["tailwindcss"],
-    nodes: ["node_modules/chokidar"],
-  },
-  "fast-glob": {
-    direct: false,
-    via: ["micromatch"],
-    effects: ["@next/eslint-plugin-next"],
-    // Clean Linux npm 11 also reports the already-known Tailwind propagation.
-    alternateEffects: ["@next/eslint-plugin-next", "tailwindcss"],
-    nodes: ["node_modules/fast-glob", "node_modules/tailwindcss/node_modules/fast-glob"],
-  },
-  "@next/eslint-plugin-next": {
-    direct: false,
-    via: ["fast-glob"],
-    effects: ["eslint-config-next"],
-    nodes: ["node_modules/@next/eslint-plugin-next"],
-  },
-  "eslint-config-next": {
-    direct: true,
-    via: ["@next/eslint-plugin-next"],
-    effects: [],
-    nodes: ["node_modules/eslint-config-next"],
-  },
-  tailwindcss: {
-    direct: true,
-    via: ["chokidar", "fast-glob", "micromatch", "postcss-nested", "postcss-selector-parser"],
-    effects: [],
-    nodes: ["node_modules/tailwindcss"],
-  },
-});
+/**
+ * Full (production + development) npm audit gate.
+ *
+ * No standing exceptions. The gate previously carried a temporary dev-only
+ * exception for GHSA-vfj7-8cjw-p6xm (braces < 3.0.3), pinned to an exact
+ * propagation through tailwindcss and eslint-config-next and expiring
+ * 2026-11-08. The dependency tree now resolves braces 3.0.3, which is the fixed
+ * version, so the advisory no longer applies and the exception has been removed
+ * rather than extended. A lapsed expiry failed this gate — and therefore every
+ * pull request, including the dependency bumps that fix other advisories — for
+ * seven weeks, so re-dating an exception is not a maintenance strategy.
+ *
+ * If a high or critical advisory appears again, fix or replace the dependency.
+ * Reintroduce an exception only with a dated security review, and prefer pinning
+ * or overriding the vulnerable transitive package, which this project already
+ * does through `overrides`.
+ *
+ * The structural checks below are retained deliberately: they stop a truncated,
+ * errored or internally inconsistent audit report from being read as a pass.
+ */
 
 const SEVERITIES = ["info", "low", "moderate", "high", "critical"];
+const BLOCKING_SEVERITIES = ["high", "critical"];
 
 function fail(message) {
   throw new Error(`Full audit gate failed: ${message}`);
@@ -62,15 +32,6 @@ function fail(message) {
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function sameMembers(actual, expected) {
-  return (
-    Array.isArray(actual) &&
-    actual.length === expected.length &&
-    actual.every((value) => typeof value === "string") &&
-    [...actual].sort().every((value, index) => value === [...expected].sort()[index])
-  );
 }
 
 export function parseAuditJson(raw) {
@@ -82,12 +43,7 @@ export function parseAuditJson(raw) {
   }
 }
 
-export function evaluateAuditReport(report, lock, now = new Date()) {
-  const date = now instanceof Date ? now : new Date(now);
-  if (Number.isNaN(date.getTime())) fail("invalid security review time");
-  if (date.getTime() > Date.parse(EXCEPTION_EXPIRES_AT)) {
-    fail(`temporary braces exception expired on ${EXCEPTION_EXPIRES_AT}`);
-  }
+export function evaluateAuditReport(report, lock) {
   if (
     !isRecord(report) ||
     report.error ||
@@ -102,9 +58,10 @@ export function evaluateAuditReport(report, lock, now = new Date()) {
   }
 
   const counts = Object.fromEntries(SEVERITIES.map((severity) => [severity, 0]));
-  const allowed = [];
+  const blocking = [];
   const moderate = [];
   const entries = Object.entries(report.vulnerabilities);
+
   for (const [name, finding] of entries) {
     if (!isRecord(finding) || finding.name !== name || !SEVERITIES.includes(finding.severity)) {
       fail(`malformed finding for ${name}`);
@@ -120,62 +77,31 @@ export function evaluateAuditReport(report, lock, now = new Date()) {
     ) {
       fail(`malformed dependency evidence for ${name}`);
     }
+
     for (const via of finding.via) {
       if (typeof via === "string") continue;
       if (!isRecord(via) || !SEVERITIES.includes(via.severity)) {
         fail(`malformed advisory evidence for ${name}`);
       }
+      // A package reported below the severity of an advisory attached to it means
+      // the report is inconsistent; treat it as blocking rather than trusting the
+      // lower figure.
       if (
-        (via.severity === "high" || via.severity === "critical") &&
-        finding.severity !== "high" &&
-        finding.severity !== "critical"
+        BLOCKING_SEVERITIES.includes(via.severity) &&
+        !BLOCKING_SEVERITIES.includes(finding.severity)
       ) {
         fail(`unreported high-severity advisory affects ${name}`);
       }
     }
+
     counts[finding.severity]++;
     if (finding.severity === "moderate") moderate.push(name);
-    if (finding.severity !== "high" && finding.severity !== "critical") continue;
-
-    if (finding.severity === "critical") fail(`critical finding is not excepted: ${name}`);
-    const expected = ALLOWED_HIGH[name];
-    if (!expected) fail(`new high-severity package is not excepted: ${name}`);
-    if (
-      finding.isDirect !== expected.direct ||
-      !sameMembers(finding.nodes, expected.nodes) ||
-      !(
-        sameMembers(finding.effects, expected.effects) ||
-        (expected.alternateEffects && sameMembers(finding.effects, expected.alternateEffects))
-      )
-    ) {
-      fail(
-        `dependency path or directness changed for ${name}: direct=${finding.isDirect}, nodes=${JSON.stringify(finding.nodes)}, effects=${JSON.stringify(finding.effects)}; expected direct=${expected.direct}, nodes=${JSON.stringify(expected.nodes)}, effects=${JSON.stringify(expected.effects)}${expected.alternateEffects ? ` or ${JSON.stringify(expected.alternateEffects)}` : ""}`
-      );
+    if (BLOCKING_SEVERITIES.includes(finding.severity)) {
+      blocking.push(`${finding.severity}: ${name} (${finding.nodes.join(", ")})`);
     }
-
-    const via = finding.via.map((item) => {
-      if (typeof item === "string") return item;
-      if (
-        name !== "braces" ||
-        !isRecord(item) ||
-        item.name !== "braces" ||
-        item.dependency !== "braces" ||
-        item.severity !== "high" ||
-        item.url !== EXCEPTION_ADVISORY
-      ) {
-        fail(`new or changed advisory affects ${name}`);
-      }
-      return "GHSA-vfj7-8cjw-p6xm";
-    });
-    if (!sameMembers(via, expected.via)) fail(`advisory propagation changed for ${name}`);
-    for (const node of finding.nodes) {
-      if (lock.packages[node]?.dev !== true) {
-        fail(`production or unverified dependency exposure for ${name} at ${node}`);
-      }
-    }
-    allowed.push(name);
   }
 
+  // The summary must agree with the findings, so a partial report cannot pass.
   for (const severity of SEVERITIES) {
     if (report.metadata.vulnerabilities[severity] !== counts[severity]) {
       fail(`audit ${severity} summary does not match findings`);
@@ -184,10 +110,12 @@ export function evaluateAuditReport(report, lock, now = new Date()) {
   if (report.metadata.vulnerabilities.total !== entries.length) {
     fail("audit total does not match findings");
   }
-  if (allowed.length > 0 && !allowed.includes("braces")) {
-    fail("indirect exception exists without the original braces advisory");
+
+  if (blocking.length > 0) {
+    fail(`high or critical advisories present: ${blocking.join("; ")}`);
   }
-  return { allowed, moderate, counts };
+
+  return { blocking, moderate, counts };
 }
 
 function runAudit() {
@@ -208,13 +136,8 @@ function runAudit() {
   for (const [name, finding] of Object.entries(report.vulnerabilities)) {
     process.stdout.write(`[full-audit] ${finding.severity}: ${name}\n`);
   }
-  if (summary.allowed.length) {
-    process.stdout.write(
-      `[full-audit] TEMPORARY exception: ${EXCEPTION_ADVISORY}; dev-only paths ${summary.allowed.join(", ")}; expires ${EXCEPTION_EXPIRES_AT}; review owner @MohamedHanyAhmed.\n`
-    );
-  }
   process.stdout.write(
-    `[full-audit] ${summary.counts.moderate} moderate finding(s) reported; no unexcepted high/critical findings.\n`
+    `[full-audit] ${summary.counts.moderate} moderate finding(s) reported; no high or critical findings; no standing exceptions.\n`
   );
 }
 

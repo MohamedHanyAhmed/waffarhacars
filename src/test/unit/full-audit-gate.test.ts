@@ -1,15 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import {
-  evaluateAuditReport,
-  parseAuditJson,
-  EXCEPTION_ADVISORY,
-  EXCEPTION_EXPIRES_AT,
-} from "../../../scripts/check-full-audit.mjs";
+import { evaluateAuditReport, parseAuditJson } from "../../../scripts/check-full-audit.mjs";
 
 const lock = JSON.parse(readFileSync(path.resolve(process.cwd(), "package-lock.json"), "utf8"));
-const reviewTime = new Date("2026-10-08T12:00:00Z");
 
 function finding(
   name: string,
@@ -22,182 +16,166 @@ function finding(
   return { name, severity, isDirect, via, effects, nodes, range: "*", fixAvailable: false };
 }
 
-function expectedReport() {
-  const vulnerabilities = {
-    braces: finding(
-      "braces",
-      "high",
-      false,
-      [{ name: "braces", dependency: "braces", severity: "high", url: EXCEPTION_ADVISORY }],
-      ["chokidar", "micromatch"],
-      ["node_modules/braces"]
-    ),
-    chokidar: finding(
-      "chokidar",
-      "high",
-      false,
-      ["braces"],
-      ["tailwindcss"],
-      ["node_modules/chokidar"]
-    ),
-    micromatch: finding(
-      "micromatch",
-      "high",
-      false,
-      ["braces"],
-      ["fast-glob", "tailwindcss"],
-      ["node_modules/micromatch"]
-    ),
-    "fast-glob": finding(
-      "fast-glob",
-      "high",
-      false,
-      ["micromatch"],
-      ["@next/eslint-plugin-next"],
-      ["node_modules/fast-glob", "node_modules/tailwindcss/node_modules/fast-glob"]
-    ),
-    "@next/eslint-plugin-next": finding(
-      "@next/eslint-plugin-next",
-      "high",
-      false,
-      ["fast-glob"],
-      ["eslint-config-next"],
-      ["node_modules/@next/eslint-plugin-next"]
-    ),
-    "eslint-config-next": finding(
-      "eslint-config-next",
-      "high",
-      true,
-      ["@next/eslint-plugin-next"],
-      [],
-      ["node_modules/eslint-config-next"]
-    ),
-    tailwindcss: finding(
-      "tailwindcss",
-      "high",
-      true,
-      ["chokidar", "fast-glob", "micromatch", "postcss-nested", "postcss-selector-parser"],
-      [],
-      ["node_modules/tailwindcss"]
-    ),
-    "postcss-selector-parser": finding(
-      "postcss-selector-parser",
-      "moderate",
-      false,
-      [{ name: "postcss-selector-parser", severity: "moderate" }],
-      ["postcss-nested", "tailwindcss"],
-      ["node_modules/postcss-selector-parser"]
-    ),
+/** A clean report: nothing at all, which is the project's current state. */
+function cleanReport() {
+  return {
+    auditReportVersion: 2,
+    vulnerabilities: {} as Record<string, ReturnType<typeof finding>>,
+    metadata: {
+      vulnerabilities: { info: 0, low: 0, moderate: 0, high: 0, critical: 0, total: 0 },
+    },
+  };
+}
+
+/** A report carrying only moderate findings, which the gate reports but allows. */
+function moderateOnlyReport() {
+  const report = cleanReport();
+  Object.assign(report.vulnerabilities, {
     "postcss-nested": finding(
       "postcss-nested",
       "moderate",
       false,
       ["postcss-selector-parser"],
-      [],
+      ["tailwindcss"],
       ["node_modules/postcss-nested"]
     ),
-  };
-  return {
-    auditReportVersion: 2,
-    vulnerabilities,
-    metadata: {
-      vulnerabilities: { info: 0, low: 0, moderate: 2, high: 7, critical: 0, total: 9 },
-    },
-  };
+    "postcss-selector-parser": finding(
+      "postcss-selector-parser",
+      "moderate",
+      false,
+      [{ name: "postcss-selector-parser", severity: "moderate", url: "https://example.test/a" }],
+      ["postcss-nested"],
+      ["node_modules/postcss-selector-parser"]
+    ),
+  });
+  report.metadata.vulnerabilities.moderate = 2;
+  report.metadata.vulnerabilities.total = 2;
+  return report;
 }
 
-describe("expiring full npm audit gate", () => {
-  it("permits only the known dev-only propagation and still reports both moderate findings", () => {
-    const summary = evaluateAuditReport(expectedReport(), lock, reviewTime);
-    expect(summary.allowed).toHaveLength(7);
-    expect(summary.moderate).toEqual(["postcss-selector-parser", "postcss-nested"]);
+describe("full npm audit gate", () => {
+  it("passes on a clean report with no findings", () => {
+    const summary = evaluateAuditReport(cleanReport(), lock);
+    expect(summary.blocking).toEqual([]);
+    expect(summary.moderate).toEqual([]);
   });
 
-  it("rejects a new high advisory on the already excepted braces package", () => {
-    const report = expectedReport();
-    report.vulnerabilities.braces.via.push({
-      name: "braces",
-      dependency: "braces",
-      severity: "high",
-      url: "https://github.com/advisories/GHSA-new-advisory",
-    });
-    expect(() => evaluateAuditReport(report, lock, reviewTime)).toThrow(/new or changed advisory/);
+  it("passes on moderate-only findings and reports them", () => {
+    const summary = evaluateAuditReport(moderateOnlyReport(), lock);
+    expect(summary.blocking).toEqual([]);
+    expect(summary.moderate).toHaveLength(2);
+    expect(summary.counts.moderate).toBe(2);
   });
 
-  it("rejects a new high advisory on a different package", () => {
-    const report = expectedReport();
+  it("rejects a high advisory with no standing exception", () => {
+    // The braces exception that used to permit a dev-only high finding is gone:
+    // braces now resolves to the fixed 3.0.3, so nothing is excepted any more.
+    const report = cleanReport();
     Object.assign(report.vulnerabilities, {
-      "new-package": finding(
-        "new-package",
+      braces: finding(
+        "braces",
         "high",
         false,
-        ["braces"],
-        [],
-        ["node_modules/new-package"]
+        [{ name: "braces", severity: "high", url: "https://example.test/braces" }],
+        ["chokidar"],
+        ["node_modules/braces"]
       ),
     });
-    report.metadata.vulnerabilities.high++;
-    report.metadata.vulnerabilities.total++;
-    expect(() => evaluateAuditReport(report, lock, reviewTime)).toThrow(
-      /new high-severity package/
+    report.metadata.vulnerabilities.high = 1;
+    report.metadata.vulnerabilities.total = 1;
+    expect(() => evaluateAuditReport(report, lock)).toThrow(
+      /high or critical advisories present.*braces/s
     );
   });
 
-  it("rejects a newly high direct advisory on an otherwise excepted package", () => {
-    const report = expectedReport();
-    report.vulnerabilities.tailwindcss.via.push({
-      name: "tailwindcss",
-      dependency: "tailwindcss",
-      severity: "high",
-      url: "https://github.com/advisories/GHSA-new-direct",
+  it("rejects a critical advisory", () => {
+    const report = cleanReport();
+    Object.assign(report.vulnerabilities, {
+      "better-auth": finding(
+        "better-auth",
+        "critical",
+        true,
+        [{ name: "better-auth", severity: "critical", url: "https://example.test/ba" }],
+        [],
+        ["node_modules/better-auth"]
+      ),
     });
-    expect(() => evaluateAuditReport(report, lock, reviewTime)).toThrow(/new or changed advisory/);
-  });
-
-  it("rejects a production-exposed or unverified lockfile node", () => {
-    const changedLock = structuredClone(lock);
-    changedLock.packages["node_modules/braces"].dev = false;
-    expect(() => evaluateAuditReport(expectedReport(), changedLock, reviewTime)).toThrow(
-      /production or unverified dependency exposure/
+    report.metadata.vulnerabilities.critical = 1;
+    report.metadata.vulnerabilities.total = 1;
+    expect(() => evaluateAuditReport(report, lock)).toThrow(
+      /high or critical advisories present.*better-auth/s
     );
   });
 
-  it("rejects a new dependency path even for the same advisory", () => {
-    const report = expectedReport();
-    report.vulnerabilities.braces.nodes.push("node_modules/other/node_modules/braces");
-    expect(() => evaluateAuditReport(report, lock, reviewTime)).toThrow(/dependency path/);
+  it("rejects a dev-only high finding just as it rejects a production one", () => {
+    // Dev-only exposure is no longer a reason to pass: build tooling runs on CI
+    // runners that hold repository credentials.
+    const report = cleanReport();
+    Object.assign(report.vulnerabilities, {
+      vite: finding(
+        "vite",
+        "high",
+        false,
+        [{ name: "vite", severity: "high", url: "https://example.test/vite" }],
+        [],
+        ["node_modules/vite"]
+      ),
+    });
+    report.metadata.vulnerabilities.high = 1;
+    report.metadata.vulnerabilities.total = 1;
+    expect(() => evaluateAuditReport(report, lock)).toThrow(/high or critical advisories present/);
   });
 
-  it("accepts the exact clean-Linux fast-glob effect variant observed in CI", () => {
-    const report = expectedReport();
-    report.vulnerabilities["fast-glob"].effects = ["@next/eslint-plugin-next", "tailwindcss"];
-    expect(evaluateAuditReport(report, lock, reviewTime).allowed).toContain("fast-glob");
-  });
-
-  it("rejects any third fast-glob effect variant", () => {
-    const report = expectedReport();
-    report.vulnerabilities["fast-glob"].effects = ["@next/eslint-plugin-next", "new-package"];
-    expect(() => evaluateAuditReport(report, lock, reviewTime)).toThrow(
-      /dependency path or directness/
-    );
+  it("rejects a finding reported below the severity of its own advisory", () => {
+    const report = cleanReport();
+    Object.assign(report.vulnerabilities, {
+      "sneaky-package": finding(
+        "sneaky-package",
+        "moderate",
+        false,
+        [{ name: "sneaky-package", severity: "critical", url: "https://example.test/s" }],
+        [],
+        ["node_modules/sneaky-package"]
+      ),
+    });
+    report.metadata.vulnerabilities.moderate = 1;
+    report.metadata.vulnerabilities.total = 1;
+    expect(() => evaluateAuditReport(report, lock)).toThrow(/unreported high-severity advisory/);
   });
 
   it("rejects missing and malformed audit JSON", () => {
     expect(() => parseAuditJson("")).toThrow(/no JSON/);
     expect(() => parseAuditJson("{not json")).toThrow(/malformed JSON/);
-    expect(() => evaluateAuditReport({ error: "registry unavailable" }, lock, reviewTime)).toThrow(
+    expect(() => evaluateAuditReport({ error: "registry unavailable" }, lock)).toThrow(
       /invalid npm audit vulnerabilities report/
     );
   });
 
-  it("rejects an expired exception even when the known advisory is unchanged", () => {
-    const afterExpiry = new Date(Date.parse(EXCEPTION_EXPIRES_AT) + 1);
-    expect(() => evaluateAuditReport(expectedReport(), lock, afterExpiry)).toThrow(/expired/);
+  it("rejects a changed audit summary instead of trusting incomplete JSON", () => {
+    const report = moderateOnlyReport();
+    report.metadata.vulnerabilities.moderate = 1;
+    expect(() => evaluateAuditReport(report, lock)).toThrow(/summary does not match/);
   });
 
-  it("rejects a changed audit summary instead of trusting incomplete JSON", () => {
-    const report = expectedReport();
-    report.metadata.vulnerabilities.high = 6;
-    expect(() => evaluateAuditReport(report, lock, reviewTime)).toThrow(/summary does not match/);
+  it("rejects a total that disagrees with the findings", () => {
+    const report = moderateOnlyReport();
+    report.metadata.vulnerabilities.total = 5;
+    expect(() => evaluateAuditReport(report, lock)).toThrow(/total does not match/);
+  });
+
+  it("rejects malformed dependency evidence", () => {
+    const report = cleanReport();
+    Object.assign(report.vulnerabilities, {
+      "no-nodes": { ...finding("no-nodes", "moderate", false, [], [], []), nodes: [] },
+    });
+    report.metadata.vulnerabilities.moderate = 1;
+    report.metadata.vulnerabilities.total = 1;
+    expect(() => evaluateAuditReport(report, lock)).toThrow(/malformed dependency evidence/);
+  });
+
+  it("rejects an invalid lockfile instead of auditing against nothing", () => {
+    expect(() => evaluateAuditReport(cleanReport(), { lockfileVersion: 2 })).toThrow(
+      /invalid npm v3 lockfile/
+    );
   });
 });
