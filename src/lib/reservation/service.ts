@@ -185,17 +185,24 @@ type TxClient = Parameters<Parameters<ReturnType<typeof getPrisma>["$transaction
  * branch-and-day key so that an appointment spanning midnight cannot slip between two keys.
  */
 async function lockBranchCapacity(tx: TxClient, branchId: string): Promise<void> {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`reservation:branch:${branchId}`}, 0))`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`reservation:branch:${branchId}`}, 0))`;
 }
 
-/** Serialize the duplicate check for one customer, offer and vehicle. */
+/**
+ * Serialize the duplicate check for one customer, offer and vehicle.
+ *
+ * `$executeRaw`, not `$queryRaw`: `pg_advisory_xact_lock` returns `void`, and Prisma cannot
+ * deserialize a void column, so the lock is taken and the call then fails on the way back
+ * with P2010. `src/lib/otp/challenge-service.ts` takes its lock the same way; the fitment
+ * services instead coerce the result with `IS NULL AS locked`.
+ */
 async function lockCustomerBooking(
   tx: TxClient,
   customerUserId: string,
   offerId: string,
   customerVehicleId: string
 ): Promise<void> {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`reservation:customer:${customerUserId}:${offerId}:${customerVehicleId}`}, 0))`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`reservation:customer:${customerUserId}:${offerId}:${customerVehicleId}`}, 0))`;
 }
 
 async function priorCommand(
