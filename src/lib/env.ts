@@ -28,6 +28,7 @@ const RawServerEnvSchema = z.object({
   PHONE_ALIAS_HMAC_KEY: z.string().optional(),
   PHONE_LOOKUP_HMAC_KEY: z.string().optional(),
   STAFF_LOGIN_HMAC_KEY: z.string().optional(),
+  PASS_HMAC_SECRET: z.string().optional(),
   OTP_SMS_PROVIDER: z.enum(["test", "dev_capture", "egyptian_gateway"]).optional(),
   OTP_DISPATCH_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(8000),
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
@@ -65,6 +66,7 @@ export interface ServerEnv {
   PHONE_ALIAS_HMAC_KEY: string | undefined;
   PHONE_LOOKUP_HMAC_KEY: string | undefined;
   STAFF_LOGIN_HMAC_KEY: string | undefined;
+  PASS_HMAC_SECRET: string | undefined;
   OTP_SMS_PROVIDER: "test" | "dev_capture" | "egyptian_gateway";
   OTP_DISPATCH_TIMEOUT_MS: number;
   TRUSTED_PROXY_HOPS: number;
@@ -282,6 +284,7 @@ export function validateServerEnv(
   const phoneAliasKey = data.PHONE_ALIAS_HMAC_KEY?.trim();
   const phoneLookupKey = data.PHONE_LOOKUP_HMAC_KEY?.trim();
   const staffLoginKey = data.STAFF_LOGIN_HMAC_KEY?.trim();
+  const passKey = data.PASS_HMAC_SECRET?.trim();
 
   if (data.APP_DATA_BACKEND === "postgres") {
     if (!otpPepper) {
@@ -304,18 +307,30 @@ export function validateServerEnv(
         "Configuration error: STAFF_LOGIN_HMAC_KEY is required when using postgres backend."
       );
     }
+    if (!passKey) {
+      throw new Error(
+        "Configuration error: PASS_HMAC_SECRET is required when using postgres backend."
+      );
+    }
 
     validateAuthSecret(otpPepper, data.APP_RUNTIME_PROFILE, "OTP_PEPPER_SECRET");
     validateAuthSecret(phoneAliasKey, data.APP_RUNTIME_PROFILE, "PHONE_ALIAS_HMAC_KEY");
     validateAuthSecret(phoneLookupKey, data.APP_RUNTIME_PROFILE, "PHONE_LOOKUP_HMAC_KEY");
     validateAuthSecret(staffLoginKey, data.APP_RUNTIME_PROFILE, "STAFF_LOGIN_HMAC_KEY");
+    validateAuthSecret(passKey, data.APP_RUNTIME_PROFILE, "PASS_HMAC_SECRET");
 
     if (
-      new Set([data.BETTER_AUTH_SECRET, otpPepper, phoneAliasKey, phoneLookupKey, staffLoginKey])
-        .size < 5
+      new Set([
+        data.BETTER_AUTH_SECRET,
+        otpPepper,
+        phoneAliasKey,
+        phoneLookupKey,
+        staffLoginKey,
+        passKey,
+      ]).size < 6
     ) {
       throw new Error(
-        "Configuration error: BETTER_AUTH_SECRET, OTP_PEPPER_SECRET, PHONE_ALIAS_HMAC_KEY, PHONE_LOOKUP_HMAC_KEY, and STAFF_LOGIN_HMAC_KEY must all be mutually distinct."
+        "Configuration error: BETTER_AUTH_SECRET, OTP_PEPPER_SECRET, PHONE_ALIAS_HMAC_KEY, PHONE_LOOKUP_HMAC_KEY, STAFF_LOGIN_HMAC_KEY, and PASS_HMAC_SECRET must all be mutually distinct."
       );
     }
   }
@@ -336,6 +351,7 @@ export function validateServerEnv(
     PHONE_ALIAS_HMAC_KEY: phoneAliasKey,
     PHONE_LOOKUP_HMAC_KEY: phoneLookupKey,
     STAFF_LOGIN_HMAC_KEY: staffLoginKey,
+    PASS_HMAC_SECRET: passKey,
     OTP_SMS_PROVIDER: smsProvider,
     OTP_DISPATCH_TIMEOUT_MS: data.OTP_DISPATCH_TIMEOUT_MS,
     TRUSTED_PROXY_HOPS: data.TRUSTED_PROXY_HOPS,

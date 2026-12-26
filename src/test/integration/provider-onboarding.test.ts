@@ -90,6 +90,7 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     process.env.BETTER_AUTH_URL = "http://localhost:3000";
     process.env.PHONE_LOOKUP_HMAC_KEY = "test-lookup-key-at-least-32-characters-long-12345";
     process.env.STAFF_LOGIN_HMAC_KEY = "test-staff-login-key-at-least-32-characters-long-12345";
+    process.env.PASS_HMAC_SECRET = "test-pass-secret-at-least-32-characters-long-12345";
     process.env.OTP_PEPPER_SECRET = "test-otp-pepper-key-at-least-32-characters-long-12345";
     process.env.PHONE_ALIAS_HMAC_KEY = "test-phone-alias-key-at-least-32-characters-long-12345";
   });
