@@ -53,6 +53,8 @@ describe("SMS Provider Abstraction Suite", () => {
     process.env.PHONE_ALIAS_HMAC_KEY = "prod-alias-at-least-32-chars-long-entropy-123";
     process.env.PHONE_LOOKUP_HMAC_KEY = "prod-lookup-at-least-32-chars-long-entropy-123";
     process.env.OTP_SMS_PROVIDER = "test";
+    // Required in production, and checked before the SMS provider gate.
+    process.env.TRUSTED_PROXY_HOPS = "1";
 
     expect(() => {
       resetServerEnvCache();

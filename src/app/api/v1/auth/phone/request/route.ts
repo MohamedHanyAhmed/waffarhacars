@@ -217,6 +217,68 @@ export async function POST(req: NextRequest): Promise<Response> {
       );
     }
 
+    // Operational kill switch. Deliberately indistinguishable from any other
+    // service outage to the caller: the reason is an internal control, not
+    // information an unauthenticated client is owed.
+    if (challengeResult.error === "DISPATCH_DISABLED") {
+      return Response.json(
+        {
+          type: "https://waffarhacars.com/errors/service-unavailable",
+          title: "Service Unavailable",
+          status: 503,
+          detail: "Verification by SMS is temporarily unavailable. Please try again later.",
+        },
+        {
+          status: 503,
+          headers: {
+            "Content-Type": "application/problem+json",
+            "Cache-Control": "no-store",
+          },
+        }
+      );
+    }
+
+    // Daily SMS spend budgets. The per-number cap is reported as a rate limit with
+    // Retry-After; the platform-wide cap is reported as an outage, because naming
+    // it would tell an attacker their number rotation had hit the global ceiling.
+    if (challengeResult.error === "PHONE_DAILY_CAP_REACHED") {
+      return Response.json(
+        {
+          type: "https://waffarhacars.com/errors/rate-limit-exceeded",
+          title: "Too Many Requests",
+          status: 429,
+          detail: "This number has reached today's verification limit. Please try again tomorrow.",
+        },
+        {
+          status: 429,
+          headers: {
+            "Content-Type": "application/problem+json",
+            "Cache-Control": "no-store",
+            "Retry-After": String(challengeResult.retryAfterSeconds),
+          },
+        }
+      );
+    }
+
+    if (challengeResult.error === "GLOBAL_DAILY_CAP_REACHED") {
+      return Response.json(
+        {
+          type: "https://waffarhacars.com/errors/service-unavailable",
+          title: "Service Unavailable",
+          status: 503,
+          detail: "Verification by SMS is temporarily unavailable. Please try again later.",
+        },
+        {
+          status: 503,
+          headers: {
+            "Content-Type": "application/problem+json",
+            "Cache-Control": "no-store",
+            "Retry-After": String(challengeResult.retryAfterSeconds),
+          },
+        }
+      );
+    }
+
     if (
       challengeResult.error === "DISPATCH_SUPERSEDED" ||
       challengeResult.error === "DISPATCH_LOST_RACE"

@@ -1,6 +1,7 @@
 import "server-only";
 import { getAuth } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
+import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import type { StaffDepartment, StaffRole } from "@/generated/prisma/client";
 import { isStaffPermission, roleHasPermission, type StaffPermission } from "./permissions";
 import { createAuditFingerprint, logAuditEvent } from "./audit";
@@ -84,10 +85,15 @@ function extractRequestHeaders(
   return standardHeaders;
 }
 
+/**
+ * Resolves the client IP for audit fingerprinting.
+ *
+ * Delegates to the single hardened resolver so that TRUSTED_PROXY_HOPS is honoured
+ * here too. Reading X-Forwarded-For directly would let any caller choose the value
+ * recorded against their denial events and poison the audit trail.
+ */
 function getClientIpOrIdentifier(headers: Headers): string {
-  return (
-    headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || "127.0.0.1"
-  );
+  return resolveClientIpFromHeaders(headers);
 }
 
 /**
@@ -250,9 +256,13 @@ export async function assertStaffPermission(
             },
           },
         },
+        // Ask the precise question — "does a verified TOTP enrollment exist?" —
+        // rather than selecting one row and inspecting it. The previous
+        // `orderBy: { id: "desc" }` sorted UUIDs, which is not chronological, so a
+        // user holding several enrollment rows was judged on an arbitrary one.
         twofactors: {
+          where: { verified: true },
           take: 1,
-          orderBy: { id: "desc" },
           select: {
             id: true,
             verified: true,
@@ -301,9 +311,11 @@ export async function assertStaffPermission(
     throw new AuthorizationError(403, "FORBIDDEN", "Password change required");
   }
 
-  // Mandatory TOTP enrollment and verification check
-  const twoFactor = user.twofactors[0] || null;
-  const isTotpVerified = !!user.twoFactorEnabled && twoFactor?.verified === true;
+  // Mandatory TOTP enrollment and verification check.
+  // `twofactors` is already filtered to verified rows, so a single match is proof
+  // of a verified enrollment regardless of how many rows the user holds.
+  const verifiedTwoFactor = user.twofactors[0] || null;
+  const isTotpVerified = !!user.twoFactorEnabled && verifiedTwoFactor?.verified === true;
 
   if (!isTotpVerified) {
     await logAuditEvent({

@@ -31,6 +31,14 @@ const RawServerEnvSchema = z.object({
   OTP_SMS_PROVIDER: z.enum(["test", "dev_capture", "egyptian_gateway"]).optional(),
   OTP_DISPATCH_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(8000),
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
+  // SMS spend controls. The per-phone cap bounds abuse of a single number; the
+  // platform cap bounds total aggregator spend across all numbers; the kill
+  // switch allows dispatch to be stopped without a redeploy.
+  OTP_SMS_DAILY_CAP_PER_PHONE: z.coerce.number().int().min(1).max(100).default(10),
+  OTP_SMS_GLOBAL_DAILY_CAP: z.coerce.number().int().min(1).max(1000000).default(5000),
+  OTP_SMS_DISPATCH_ENABLED: z
+    .preprocess((value) => value ?? "true", z.enum(["true", "false"]))
+    .transform((value) => value === "true"),
   OFFER_EVIDENCE_PACKET_REPOSITORY_READY: z
     .preprocess((value) => value ?? "false", z.enum(["true", "false"]))
     .transform((value) => value === "true"),
@@ -60,6 +68,9 @@ export interface ServerEnv {
   OTP_SMS_PROVIDER: "test" | "dev_capture" | "egyptian_gateway";
   OTP_DISPATCH_TIMEOUT_MS: number;
   TRUSTED_PROXY_HOPS: number;
+  OTP_SMS_DAILY_CAP_PER_PHONE: number;
+  OTP_SMS_GLOBAL_DAILY_CAP: number;
+  OTP_SMS_DISPATCH_ENABLED: boolean;
   OFFER_EVIDENCE_PACKET_REPOSITORY_READY: boolean;
   OFFER_PUBLICATION_ENABLED: boolean;
   OFFER_PUBLICATION_PILOT_CLUSTER: PublicationPilotCluster | null;
@@ -232,6 +243,25 @@ export function validateServerEnv(
     }
   }
 
+  // Rule 4: TRUSTED_PROXY_HOPS must be set deliberately once real traffic is served.
+  // getClientIp() returns the loopback fallback for every request when this is 0,
+  // which collapses all per-IP rate-limit buckets into a single shared key and turns
+  // the IP limiter into a platform-wide denial of service: the 21st OTP request from
+  // anyone in the window is refused. Deployments terminate TLS behind at least one
+  // proxy, so 0 is never correct there.
+  //
+  // Ordered after secret and origin validation, which are the more fundamental
+  // misconfigurations, but before the SMS provider gate, which currently rejects
+  // every production config and would otherwise make this rule unreachable.
+  if (data.APP_RUNTIME_PROFILE === "production" && data.TRUSTED_PROXY_HOPS < 1) {
+    throw new Error(
+      "Configuration error: TRUSTED_PROXY_HOPS must be at least 1 in production. " +
+        "With 0 hops every request resolves to the loopback fallback and all per-IP " +
+        "rate limits share one bucket. Set it to the number of proxies that append " +
+        "to X-Forwarded-For in front of the application."
+    );
+  }
+
   const smsProvider =
     data.OTP_SMS_PROVIDER ||
     (data.APP_RUNTIME_PROFILE === "production" ? "egyptian_gateway" : "dev_capture");
@@ -309,6 +339,9 @@ export function validateServerEnv(
     OTP_SMS_PROVIDER: smsProvider,
     OTP_DISPATCH_TIMEOUT_MS: data.OTP_DISPATCH_TIMEOUT_MS,
     TRUSTED_PROXY_HOPS: data.TRUSTED_PROXY_HOPS,
+    OTP_SMS_DAILY_CAP_PER_PHONE: data.OTP_SMS_DAILY_CAP_PER_PHONE,
+    OTP_SMS_GLOBAL_DAILY_CAP: data.OTP_SMS_GLOBAL_DAILY_CAP,
+    OTP_SMS_DISPATCH_ENABLED: data.OTP_SMS_DISPATCH_ENABLED,
     OFFER_EVIDENCE_PACKET_REPOSITORY_READY: data.OFFER_EVIDENCE_PACKET_REPOSITORY_READY,
     OFFER_PUBLICATION_ENABLED: data.OFFER_PUBLICATION_ENABLED,
     OFFER_PUBLICATION_PILOT_CLUSTER:

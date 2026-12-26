@@ -47,13 +47,12 @@ describe("sanitizeAuthResponse Unit Test Suite", () => {
     expect(setCookie).toContain("HttpOnly");
   });
 
-  it("leaves unrelated endpoint like /get-session?next=/sign-in completely untouched without consuming body", async () => {
+  it("sanitizes session.token on /get-session, not only on sign-in", async () => {
     const rawData = {
       user: { id: "user-uuid" },
-      session: { token: "active-token-keep-intact" },
+      session: { token: "active-session-token", id: "session-uuid" },
     };
-    const bodyStr = JSON.stringify(rawData);
-    const upstreamRes = new Response(bodyStr, {
+    const upstreamRes = new Response(JSON.stringify(rawData), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
@@ -61,13 +60,85 @@ describe("sanitizeAuthResponse Unit Test Suite", () => {
     const req = { url: "http://localhost:3000/api/auth/get-session?next=/sign-in" };
     const sanitizedRes = await sanitizeAuthResponse(req, upstreamRes);
 
+    const body = await sanitizedRes.json();
+    expect(body.session.token).toBeUndefined();
+    // Everything else survives
+    expect(body.session.id).toBe("session-uuid");
+    expect(body.user.id).toBe("user-uuid");
+  });
+
+  it("sanitizes a nested token on two-factor verification responses", async () => {
+    const rawData = {
+      token: "top-level-token",
+      user: { id: "user-uuid" },
+      data: { session: { token: "nested-token", expiresAt: "2027-01-01T00:00:00.000Z" } },
+    };
+    const upstreamRes = new Response(JSON.stringify(rawData), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+
+    const req = { url: "http://localhost:3000/api/auth/two-factor/verify-totp" };
+    const sanitizedRes = await sanitizeAuthResponse(req, upstreamRes);
+
+    const body = await sanitizedRes.json();
+    expect(body.token).toBeUndefined();
+    expect(body.data.session.token).toBeUndefined();
+    expect(body.data.session.expiresAt).toBe("2027-01-01T00:00:00.000Z");
+  });
+
+  it("preserves enrollment material that the UI legitimately needs", async () => {
+    const rawData = {
+      totpURI: "otpauth://totp/WaffarhaCars:staff?secret=ABC123",
+      backupCodes: ["code-1", "code-2"],
+      session: { token: "active-session-token" },
+    };
+    const upstreamRes = new Response(JSON.stringify(rawData), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+
+    const req = { url: "http://localhost:3000/api/auth/two-factor/enable" };
+    const sanitizedRes = await sanitizeAuthResponse(req, upstreamRes);
+
+    const body = await sanitizedRes.json();
+    expect(body.session.token).toBeUndefined();
+    expect(body.totpURI).toBe("otpauth://totp/WaffarhaCars:staff?secret=ABC123");
+    expect(body.backupCodes).toEqual(["code-1", "code-2"]);
+  });
+
+  it("leaves a non-Better-Auth path completely untouched without consuming body", async () => {
+    const rawData = {
+      offer: { id: "offer-uuid" },
+      token: "not-a-session-token",
+    };
+    const upstreamRes = new Response(JSON.stringify(rawData), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+
+    const req = { url: "http://localhost:3000/api/v1/offers/offer-uuid" };
+    const sanitizedRes = await sanitizeAuthResponse(req, upstreamRes);
+
     // Must be the exact same response object (not reconstructed or consumed)
     expect(sanitizedRes).toBe(upstreamRes);
     expect(sanitizedRes.bodyUsed).toBe(false);
 
-    // Body still intact
     const body = await sanitizedRes.json();
-    expect(body.session.token).toBe("active-token-keep-intact");
+    expect(body.token).toBe("not-a-session-token");
+  });
+
+  it("leaves a Better Auth response without any token untouched without consuming body", async () => {
+    const upstreamRes = new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+
+    const req = { url: "http://localhost:3000/api/auth/ok" };
+    const sanitizedRes = await sanitizeAuthResponse(req, upstreamRes);
+
+    expect(sanitizedRes.bodyUsed).toBe(false);
+    expect(await sanitizedRes.json()).toEqual({ ok: true });
   });
 
   it("leaves JSON error response (e.g. 401 / 403) untouched without consuming body", async () => {
