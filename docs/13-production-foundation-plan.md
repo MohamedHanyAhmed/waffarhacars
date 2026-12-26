@@ -406,7 +406,9 @@ A runtime environment variable alone does not prove demo code is excluded from a
 
 ## 12. PR-by-PR Implementation Sequence
 
-The transition from the clickable showcase to the production backend is split into reviewable slices. Provider onboarding backend (PR 3A) and its internal UI (PR 3B) are complete. PR 3C-A adds the controlled service catalogue and non-publishing offer approval API; PR 3C-B will connect the staff UI. Approval is not customer publication.
+The transition from the clickable showcase to the production backend is split into reviewable slices. Provider onboarding backend (PR 3A) and its internal UI (PR 3B) are complete, as are PR 3C-A (controlled service catalogue and non-publishing offer approval API) and PR 3C-B (staff offer UI). Approval is not customer publication.
+
+PR 4 is split in practice. Customer vehicles and compatible-offer discovery shipped first, together with offer publication and verified fitment. The reservation, immutable commercial snapshot and discount check-in pass follow in a second slice, which also adds `provider_branches.concurrentCapacity` and enforces it transactionally. Two deviations from this document are deliberate there: reservations are created directly as `confirmed` rather than through a `draft` slot hold, because no customer UI yet exists to hold a slot for, and a pass is rotated on each request rather than redisplayed, because only its digest is stored.
 
 ```mermaid
 graph TD
@@ -522,6 +524,15 @@ When authorized to initiate PR 1, the following files will be introduced or modi
 ## 15. Dependency Security Overrides
 
 To ensure a zero-vulnerability security posture across production and development dependency trees (`npm audit --omit=dev` and `npm audit`), explicit overrides are configured in `package.json`:
+
+0. **Currency of this list.** The overrides below were extended when every outstanding
+   advisory was cleared: `mysql2` moved to `3.27.0`, and `cross-spawn` (`7.1.2`, critical
+   command injection on Windows), `ws` (`8.23.4`) and `effect` (`3.22.6`) were added.
+   `effect` is overridden rather than resolved by upgrading Prisma because the advisory's
+   fixed version sits inside `@prisma/config`'s own major, while `prisma@8` is semver-major
+   and outside `@better-auth/prisma-adapter`'s peer range. `braces` needs no exception any
+   more: it resolves to the fixed `3.0.3`, and the expired temporary exception that used to
+   cover it has been removed from the audit gate.
 
 1. **`deepmerge-ts` (`8.0.2` overriding `^7.1.3`):**
    - **Vulnerability Remediated:** Prototype pollution vulnerability (GHSA-ggr8-5vv4-36mx / CVE-2024-51752).

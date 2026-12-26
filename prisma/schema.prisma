@@ -47,6 +47,9 @@ model User {
   submittedCapabilityVersions BranchCapabilityVersion[] @relation("CapabilitySubmittedBy")
   decidedCapabilityVersions   BranchCapabilityVersion[] @relation("CapabilityDecidedBy")
   fitmentCommands             FitmentCommand[]
+  reservations                Reservation[]             @relation("ReservationCustomer")
+  reservationCommands         ReservationCommand[]      @relation("ReservationCommandActor")
+  consumedCheckInPasses       DiscountCheckInPass[]     @relation("CheckInPassConsumedBy")
 
   @@unique([email])
   @@unique([phoneNumber])
@@ -214,6 +217,7 @@ model CustomerVehicle {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
   commands          VehicleCommand[]
+  reservations      Reservation[]
 
   @@index([ownerUserId, archivedAt, createdAt, id])
   @@map("customer_vehicles")
@@ -458,8 +462,9 @@ model ProviderOrganization {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  branches ProviderBranch[]
-  offers   Offer[]
+  branches     ProviderBranch[]
+  offers       Offer[]
+  reservations Reservation[]
 
   @@index([status, primaryCluster])
   @@index([createdByUserId])
@@ -502,11 +507,17 @@ model ProviderBranch {
   vettedByUser            User?     @relation("BranchVettedBy", fields: [vettedByUserId], references: [id])
   vettedAt                DateTime?
 
-  createdAt           DateTime                  @default(now())
-  updatedAt           DateTime                  @updatedAt
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+  // Maximum vehicles the branch can service concurrently. Enforced transactionally at
+  // reservation time (see src/lib/reservation/service.ts); 0 blocks all new reservations.
+  concurrentCapacity Int      @default(1)
+
   offers              Offer[]
   capabilityVersions  BranchCapabilityVersion[]
   currentCapabilities BranchCapabilityCurrent[]
+  reservations        Reservation[]
+  checkInPasses       DiscountCheckInPass[]
 
   @@unique([providerOrganizationId, branchCode])
   @@unique([id, providerOrganizationId])
@@ -572,6 +583,7 @@ model Offer {
   revisions                  OfferRevision[]           @relation("OfferRevisions")
   publication                OfferPublication?
   publicationCommands        OfferPublicationCommand[]
+  reservations               Reservation[]
   nextRevisionNumber         Int                       @default(2)
   creationRequestId          String                    @unique @db.Uuid
   creationRequestFingerprint String                    @db.VarChar(64)
@@ -645,6 +657,7 @@ model OfferRevision {
   providerConsentVerified    Boolean                @default(false)
   currentForOffers           Offer[]                @relation("CurrentApprovedOfferRevision")
   pinnedByPublications       OfferPublication[]     @relation("PinnedPublicationRevision")
+  reservations               Reservation[]
   createdAt                  DateTime               @default(now())
   updatedAt                  DateTime               @updatedAt
 
@@ -791,4 +804,179 @@ model FitmentCommand {
 
   @@index([actorUserId, domain, resourceId, createdAt])
   @@map("fitment_commands")
+}
+
+// ---------------------------------------------------------------------------
+// Reservation aggregate (docs/13 sections 5, 6 and 8).
+// ---------------------------------------------------------------------------
+
+enum ReservationStatus {
+  // The full documented lifecycle is declared up front so later slices add no enum
+  // migrations. Only CONFIRMED and CANCELLED are reachable today; RESERVATION_FLOW in
+  // src/lib/reservation/transitions.ts is the single authority on which moves are legal.
+  DRAFT
+  CONFIRMED
+  CHECKED_IN
+  COMPLETED
+  CANCELLED
+  EXPIRED
+  NO_SHOW
+  DISPUTED
+  RESOLVED_COMPLETED
+  RESOLVED_CANCELLED
+}
+
+enum CheckInPassStatus {
+  ACTIVE
+  CONSUMED
+  REVOKED
+  EXPIRED
+}
+
+enum ReservationCommandOutcome {
+  APPLIED
+  REJECTED
+}
+
+model Reservation {
+  id                     String               @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  customerUserId         String               @db.Uuid
+  customerUser           User                 @relation("ReservationCustomer", fields: [customerUserId], references: [id], onDelete: Restrict)
+  customerVehicleId      String               @db.Uuid
+  customerVehicle        CustomerVehicle      @relation(fields: [customerVehicleId], references: [id], onDelete: Restrict)
+  offerId                String               @db.Uuid
+  offer                  Offer                @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  offerRevisionId        String               @db.Uuid
+  offerRevision          OfferRevision        @relation(fields: [offerRevisionId, offerId], references: [id, offerId], onDelete: Restrict)
+  providerOrganizationId String               @db.Uuid
+  providerOrganization   ProviderOrganization @relation(fields: [providerOrganizationId], references: [id], onDelete: Restrict)
+  branchId               String               @db.Uuid
+  branch                 ProviderBranch       @relation(fields: [branchId, providerOrganizationId], references: [id, providerOrganizationId], onDelete: Restrict)
+
+  status   ReservationStatus
+  // Business revision per docs/13 section 5 (confirmed = 1, checked_in = 2, ...).
+  revision Int               @default(1)
+  // Optimistic concurrency token for commands; independent of `revision`.
+  version  Int               @default(1)
+
+  scheduledStartAt   DateTime
+  scheduledEndAt     DateTime
+  confirmedAt        DateTime?
+  cancelledAt        DateTime?
+  cancelledByUserId  String?   @db.Uuid
+  cancellationReason String?   @db.VarChar(1000)
+
+  snapshot      ReservationSnapshot?
+  checkInPasses DiscountCheckInPass[]
+  commands      ReservationCommand[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // A partial unique index guarding one live reservation per customer/offer/vehicle
+  // lives in the migration; Prisma cannot express `WHERE status IN (...)`.
+  @@index([customerUserId, createdAt])
+  @@index([branchId, scheduledStartAt, status])
+  @@map("reservations")
+}
+
+model ReservationSnapshot {
+  // Immutable commercial terms frozen at booking. Insert-only: no updatedAt, and nothing
+  // in the application ever issues an UPDATE against this table.
+  reservationId String      @id @db.Uuid
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+
+  categoryCode    String @db.VarChar(48)
+  categoryNameEn  String @db.VarChar(100)
+  categoryNameAr  String @db.VarChar(100)
+  serviceCode     String @db.VarChar(64)
+  serviceNameEn   String @db.VarChar(160)
+  serviceNameAr   String @db.VarChar(160)
+  titleEn         String @db.VarChar(160)
+  titleAr         String @db.VarChar(160)
+  serviceScopeEn  String @db.VarChar(1000)
+  serviceScopeAr  String @db.VarChar(1000)
+  includedLaborEn String @db.VarChar(1000)
+  includedLaborAr String @db.VarChar(1000)
+  includedPartsEn String @db.VarChar(1000)
+  includedPartsAr String @db.VarChar(1000)
+  excludedLaborEn String @db.VarChar(1000)
+  excludedLaborAr String @db.VarChar(1000)
+  excludedPartsEn String @db.VarChar(1000)
+  excludedPartsAr String @db.VarChar(1000)
+
+  bookingRule     OfferBookingRule
+  durationMinutes Int
+
+  currency              String               @db.Char(3)
+  normalPriceMinor      BigInt
+  customerPriceMinor    BigInt
+  discountMinor         BigInt
+  commissionBasis       OfferCommissionBasis
+  commissionRateBps     Int
+  // Frozen at booking so the PR 5 accrual reads an agreed figure instead of recomputing one.
+  commissionAmountMinor BigInt
+
+  // Branch identity at booking time, so a later rename cannot rewrite an issued pass.
+  branchNameEn          String @db.VarChar(128)
+  branchNameAr          String @db.VarChar(128)
+  branchStreetAddressEn String @db.VarChar(255)
+  branchStreetAddressAr String @db.VarChar(255)
+  branchContactPhone    String @db.VarChar(20)
+
+  createdAt DateTime @default(now())
+
+  @@map("reservation_snapshots")
+}
+
+model DiscountCheckInPass {
+  id            String         @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  reservationId String         @db.Uuid
+  reservation   Reservation    @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  branchId      String         @db.Uuid
+  branch        ProviderBranch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  // sha256(token) as lowercase hex. The plaintext token is returned once at issue and
+  // never stored; see docs/13 section 6.
+  tokenHash              String    @db.Char(64)
+  // Keyed HMAC of the human fallback code, with the key version used.
+  fallbackCodeHash       String    @db.Char(64)
+  fallbackCodeKeyVersion Int       @default(1)
+  fallbackAttemptCount   Int       @default(0)
+  fallbackLockedAt       DateTime?
+
+  status           CheckInPassStatus @default(ACTIVE)
+  validFrom        DateTime
+  validUntil       DateTime
+  issuedAt         DateTime          @default(now())
+  supersededAt     DateTime?
+  // Filled by PR 5 when the provider scans the pass.
+  consumedAt       DateTime?
+  consumedByUserId String?           @db.Uuid
+  consumedByUser   User?             @relation("CheckInPassConsumedBy", fields: [consumedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([tokenHash])
+  @@index([reservationId, status])
+  @@index([branchId, status, validUntil])
+  @@map("discount_check_in_passes")
+}
+
+model ReservationCommand {
+  commandId     String                    @id @db.Uuid
+  actorUserId   String                    @db.Uuid
+  actor         User                      @relation("ReservationCommandActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  action        String                    @db.VarChar(32)
+  reservationId String?                   @db.Uuid
+  reservation   Reservation?              @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  fingerprint   String                    @db.VarChar(64)
+  outcome       ReservationCommandOutcome
+  httpStatus    Int
+  errorCode     String?                   @db.VarChar(64)
+  resultVersion Int?
+  resultStatus  ReservationStatus?
+  createdAt     DateTime                  @default(now())
+
+  @@index([actorUserId, createdAt])
+  @@index([reservationId, createdAt])
+  @@map("reservation_commands")
 }
