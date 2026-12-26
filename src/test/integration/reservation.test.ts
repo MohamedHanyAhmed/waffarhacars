@@ -8,6 +8,8 @@ import { resetServerEnvCache } from "@/lib/env";
 import { hashPassToken, parsePassPayload } from "@/lib/reservation/pass";
 import { POST as createOfferRoute } from "@/app/api/v1/staff/offers/route";
 import { PUT as setFitmentRoute } from "@/app/api/v1/staff/offers/[offerId]/revisions/[revisionId]/fitment/route";
+import { POST as newRevisionRoute } from "@/app/api/v1/staff/offers/[offerId]/revisions/route";
+import { PATCH as updateDraftRoute } from "@/app/api/v1/staff/offers/[offerId]/revisions/[revisionId]/route";
 import { POST as submitOfferRoute } from "@/app/api/v1/staff/offers/[offerId]/revisions/[revisionId]/submit/route";
 import { POST as approveOfferRoute } from "@/app/api/v1/staff/ops/offers/[offerId]/revisions/[revisionId]/approve/route";
 import { POST as createPolicyRoute } from "@/app/api/v1/staff/branches/[branchId]/fitment-policies/route";
@@ -118,6 +120,7 @@ type Fixture = {
   thirdVehicleId: string;
   uncoveredVehicleId: string;
   durationMinutes: number;
+  offerFields: Record<string, unknown>;
 };
 
 const DURATION_MINUTES = 90;
@@ -256,6 +259,32 @@ async function fixture(options: { bookingRule?: string; capacity?: number } = {}
   });
 
   const now = Date.now();
+  const offerFields = {
+    titleEn: "Synthetic reservation offer",
+    titleAr: "عرض حجز اختباري",
+    includedLaborEn: "One bounded service",
+    includedLaborAr: "خدمة واحدة محددة",
+    includedPartsEn: "Same parts for all attested variants",
+    includedPartsAr: "نفس الأجزاء لكل الفئات المثبتة",
+    excludedLaborEn: "Diagnostics",
+    excludedLaborAr: "فحص",
+    excludedPartsEn: "Other parts",
+    excludedPartsAr: "أجزاء أخرى",
+    bookingRule: options.bookingRule ?? "APPOINTMENT_REQUIRED",
+    durationMinutes: DURATION_MINUTES,
+    validFrom: new Date(now - 60 * 60_000).toISOString(),
+    validUntil: new Date(now + 30 * 24 * 60 * 60_000).toISOString(),
+    normalPriceMinor: NORMAL_PRICE_MINOR.toString(),
+    customerPriceMinor: CUSTOMER_PRICE_MINOR.toString(),
+    evidencePacketId: "RES-PRICE-001",
+    evidenceType: "PROVIDER_PRICE_LIST",
+    evidenceDate: new Date(now - 24 * 60 * 60_000).toISOString(),
+    priceBasisNotes: "Synthetic price evidence",
+    commercialTermsPacketId: "RES-TERMS-001",
+    commercialTermsAgreedAt: new Date(now - 24 * 60 * 60_000).toISOString(),
+    commissionBasis: "DISCOUNTED_CUSTOMER_PRICE",
+    commissionRateBps: COMMISSION_RATE_BPS,
+  };
   const createOffer = await createOfferRoute(
     request("/api/v1/staff/offers", "POST", sales.session, {
       creationRequestId: crypto.randomUUID(),
@@ -263,32 +292,7 @@ async function fixture(options: { bookingRule?: string; capacity?: number } = {}
       providerOrganizationId: provider.id,
       branchId: branch.id,
       serviceDefinitionId: service.id,
-      fields: {
-        titleEn: "Synthetic reservation offer",
-        titleAr: "عرض حجز اختباري",
-        includedLaborEn: "One bounded service",
-        includedLaborAr: "خدمة واحدة محددة",
-        includedPartsEn: "Same parts for all attested variants",
-        includedPartsAr: "نفس الأجزاء لكل الفئات المثبتة",
-        excludedLaborEn: "Diagnostics",
-        excludedLaborAr: "فحص",
-        excludedPartsEn: "Other parts",
-        excludedPartsAr: "أجزاء أخرى",
-        bookingRule: options.bookingRule ?? "APPOINTMENT_REQUIRED",
-        durationMinutes: DURATION_MINUTES,
-        validFrom: new Date(now - 60 * 60_000).toISOString(),
-        validUntil: new Date(now + 30 * 24 * 60 * 60_000).toISOString(),
-        normalPriceMinor: NORMAL_PRICE_MINOR.toString(),
-        customerPriceMinor: CUSTOMER_PRICE_MINOR.toString(),
-        evidencePacketId: "RES-PRICE-001",
-        evidenceType: "PROVIDER_PRICE_LIST",
-        evidenceDate: new Date(now - 24 * 60 * 60_000).toISOString(),
-        priceBasisNotes: "Synthetic price evidence",
-        commercialTermsPacketId: "RES-TERMS-001",
-        commercialTermsAgreedAt: new Date(now - 24 * 60 * 60_000).toISOString(),
-        commissionBasis: "DISCOUNTED_CUSTOMER_PRICE",
-        commissionRateBps: COMMISSION_RATE_BPS,
-      },
+      fields: offerFields,
     })
   );
   expect(createOffer.status).toBe(201);
@@ -311,6 +315,7 @@ async function fixture(options: { bookingRule?: string; capacity?: number } = {}
     thirdVehicleId: thirdVehicle.id,
     uncoveredVehicleId: uncoveredVehicle.id,
     durationMinutes: DURATION_MINUTES,
+    offerFields,
   };
 
   const coverage = [{ makeId: make.id, modelId: model.id, yearFrom: 2020, yearTo: 2024 }];
@@ -671,18 +676,107 @@ describe("Customer reservations through real sessions, routes, and PostgreSQL", 
       where: { reservationId: booked.body.reservationId },
     });
 
-    // The provider renegotiates: the live revision now carries a different price.
-    await db.offerRevision.update({
-      where: { id: f.revisionId },
-      data: { customerPriceMinor: 50000n, normalPriceMinor: 150000n },
+    // The provider renegotiates. An approved revision is immutable — the database refuses to
+    // alter one — so a new price means a successor revision that is approved and pinned in
+    // place of the old one, which is what the staff UI actually does.
+    const draft = await newRevisionRoute(
+      request(`/api/v1/staff/offers/${f.offerId}/revisions`, "POST", f.sales.session, {
+        requestId: crypto.randomUUID(),
+      }),
+      { params: Promise.resolve({ offerId: f.offerId }) }
+    );
+    expect(draft.status).toBe(201);
+    const successorId = (await draft.json()).id as string;
+    const successorCtx = {
+      params: Promise.resolve({ offerId: f.offerId, revisionId: successorId }),
+    };
+
+    expect(
+      (
+        await updateDraftRoute(
+          request(
+            `/api/v1/staff/offers/${f.offerId}/revisions/${successorId}`,
+            "PATCH",
+            f.sales.session,
+            {
+              expectedVersion: 1,
+              fields: {
+                ...f.offerFields,
+                normalPriceMinor: "150000",
+                customerPriceMinor: "50000",
+              },
+            }
+          ),
+          successorCtx
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await submitOfferRoute(
+          request(
+            `/api/v1/staff/offers/${f.offerId}/revisions/${successorId}/submit`,
+            "POST",
+            f.sales.session,
+            { expectedVersion: 2 }
+          ),
+          successorCtx
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await approveOfferRoute(
+          request(
+            `/api/v1/staff/ops/offers/${f.offerId}/revisions/${successorId}/approve`,
+            "POST",
+            f.ops.session,
+            {
+              expectedVersion: 3,
+              evidenceInspected: true,
+              priceVerified: true,
+              scopeVerified: true,
+              providerConsentVerified: true,
+              fitmentAllVariantsAttested: true,
+              fitmentScopePriceAttested: true,
+            }
+          ),
+          successorCtx
+        )
+      ).status
+    ).toBe(200);
+    expect(
+      (
+        await publicationRoute(
+          request(`/api/v1/staff/ops/offers/${f.offerId}/publication`, "POST", f.ops.session, {
+            commandId: crypto.randomUUID(),
+            action: "REPLACE",
+            expectedVersion: 1,
+            revisionId: successorId,
+          }),
+          { params: Promise.resolve({ offerId: f.offerId }) }
+        )
+      ).status
+    ).toBe(200);
+
+    // The live offer now sells at the new price, and the booked reservation does not notice.
+    const republished = await db.offerPublication.findFirstOrThrow({
+      where: { offerId: f.offerId },
     });
+    expect(republished.pinnedRevisionId).toBe(successorId);
 
     const after = await db.reservationSnapshot.findUniqueOrThrow({
       where: { reservationId: booked.body.reservationId },
     });
     expect(after).toEqual(before);
     expect(after.customerPriceMinor).toBe(CUSTOMER_PRICE_MINOR);
+    expect(after.normalPriceMinor).toBe(NORMAL_PRICE_MINOR);
     expect(after.commissionAmountMinor).toBe(9600n);
+    // The reservation still points at the revision it was booked against, not the successor.
+    const reservation = await db.reservation.findUniqueOrThrow({
+      where: { id: booked.body.reservationId as string },
+    });
+    expect(reservation.offerRevisionId).toBe(f.revisionId);
   });
 
   it("refuses a vehicle outside the attested coverage", async () => {
