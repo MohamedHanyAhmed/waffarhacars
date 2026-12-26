@@ -41,6 +41,27 @@ export function json(body: unknown, status = 200): Response {
 }
 
 /**
+ * An unexpected error used to reach the client as a bare 500 and leave no trace at all,
+ * which makes a production fault undiagnosable. `src/lib/db.ts` deliberately redacts Prisma
+ * payloads, so this logs only identifiers that cannot carry provider or customer data: the
+ * error class, Prisma's own error code, and the PostgreSQL SQLSTATE. Under the test profile
+ * it adds the message, where the only data in the database is seeded fixtures; that branch
+ * cannot widen what production logs.
+ */
+function reportUnexpected(error: unknown): void {
+  const name = error instanceof Error ? error.constructor.name : typeof error;
+  const code = (error as { code?: unknown })?.code;
+  const sqlState = (error as { meta?: { code?: unknown } })?.meta?.code;
+  const parts = [`class=${name}`];
+  if (typeof code === "string") parts.push(`code=${code}`);
+  if (typeof sqlState === "string") parts.push(`sqlstate=${sqlState}`);
+  if (process.env.NODE_ENV === "test" && error instanceof Error) {
+    parts.push(`message=${error.message.replace(/\s+/g, " ")}`);
+  }
+  console.error(`[Reservation] Unexpected failure. ${parts.join(" ")}`);
+}
+
+/**
  * Customer-authenticated wrapper. Reuses `customerActor`, which additionally enforces a
  * verified phone, a live session and session-age limits.
  */
@@ -64,6 +85,7 @@ export async function withReservationApi(
     ) {
       return error.toResponse();
     }
+    reportUnexpected(error);
     return Response.json(
       { error: "INTERNAL_ERROR", message: "An unexpected error occurred." },
       { status: 500, headers: { "Cache-Control": "no-store" } }
