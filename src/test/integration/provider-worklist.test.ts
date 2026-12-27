@@ -5,6 +5,7 @@ import { GET as worklistRoute } from "@/app/api/v1/provider/worklist/route";
 import {
   book,
   checkedIn,
+  startAt,
   expectStaff,
   fixture,
   request,
@@ -25,7 +26,7 @@ describe("The terminal worklist through real sessions and PostgreSQL", () => {
   it("lists a booking expected at the employee's own branch", async () => {
     const f = await fixture();
     const staff = await expectStaff(f);
-    const booked = await book(f);
+    const booked = await book(f, { scheduledStartAt: startAt(2) });
     expect(booked.response.status).toBe(201);
 
     const { response, body } = await worklist(staff.session);
@@ -84,11 +85,28 @@ describe("The terminal worklist through real sessions and PostgreSQL", () => {
     ).toBe(true);
   });
 
+  it("leaves tomorrow's bookings off today's screen", async () => {
+    // The complement of the window: a reception desk wants the cars it is about to see, and a
+    // list that reaches days ahead stops being a worklist.
+    const f = await fixture();
+    const staff = await expectStaff(f);
+    const soon = await book(f, { scheduledStartAt: startAt(2) });
+    const later = await book(f, { scheduledStartAt: startAt(48) });
+    expect(later.response.status).toBe(201);
+
+    const { body } = await worklist(staff.session);
+    const ids = body.entries.map((e: { reservationId: string }) => e.reservationId);
+
+    expect(ids).toContain(soon.body.reservationId);
+    expect(ids).not.toContain(later.body.reservationId);
+  });
+
   it("hides another provider's bookings", async () => {
     const mine = await fixture();
     const staff = await expectStaff(mine);
     const theirs = await fixture();
-    const theirBooking = await book(theirs);
+    // Inside the arrival window, so its absence proves the scoping rather than the clock.
+    const theirBooking = await book(theirs, { scheduledStartAt: startAt(2) });
     expect(theirBooking.response.status).toBe(201);
 
     const { body } = await worklist(staff.session);
@@ -102,7 +120,8 @@ describe("The terminal worklist through real sessions and PostgreSQL", () => {
 
   it("hides a sister branch the employee is not assigned to", async () => {
     const f = await fixture();
-    const booked = await book(f);
+    // Inside the arrival window, so its absence proves the branch scoping, not the clock.
+    const booked = await book(f, { scheduledStartAt: startAt(2) });
     const otherBranch = await getPrisma().providerBranch.create({
       data: {
         providerOrganizationId: f.providerId,
