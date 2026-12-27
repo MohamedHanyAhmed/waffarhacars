@@ -70,6 +70,10 @@ export const STAFF_PERMISSIONS = [
   "provider_staff:read",
   "provider_staff:manage",
 
+  // Reservation outcomes operations owns, which workshop staff deliberately cannot reach
+  "reservation:read",
+  "reservation:resolve",
+
   // Finance & Settlement
   "payout:view",
   "payout:export",
@@ -128,6 +132,8 @@ export const ROLE_PERMISSIONS_CATALOG: Record<StaffRole, ReadonlySet<StaffPermis
     "offer_publication:manage",
     "provider_staff:read",
     "provider_staff:manage",
+    "reservation:read",
+    "reservation:resolve",
   ]),
   FINANCE_OFFICER: new Set<StaffPermission>([
     "staff:read",

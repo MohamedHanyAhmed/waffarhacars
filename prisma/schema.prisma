@@ -54,6 +54,8 @@ model User {
   providerStaffCreated        ProviderStaffMembership[] @relation("ProviderStaffCreatedBy")
   checkInsPerformed           CheckInEvent[]            @relation("CheckInStaff")
   completionsPerformed        CompletionRecord[]        @relation("CompletionStaff")
+  arrivalFailuresReported     ArrivalFailureReport[]    @relation("ArrivalFailureReporter")
+  arrivalFailuresResolved     ArrivalFailureReport[]    @relation("ArrivalFailureResolver")
 
   @@unique([email])
   @@unique([phoneNumber])
@@ -881,6 +883,7 @@ model Reservation {
   completionCredentials CompletionCredential[]
   completionRecord      CompletionRecord?
   commissionAccrual     CommissionAccrual?
+  arrivalFailureReport  ArrivalFailureReport?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1158,4 +1161,37 @@ model CommissionAccrual {
 
   @@index([providerOrganizationId, status, accruedAt])
   @@map("commission_accruals")
+}
+
+enum ArrivalFailureStatus {
+  PENDING
+  FINALIZED
+  DISMISSED
+}
+
+model ArrivalFailureReport {
+  // The workshop's report that a customer did not arrive. Deliberately not a state change.
+  // Section 5 of docs/13 forbids workshop staff marking a reservation no_show, because the
+  // workshop is the party that benefits from the slot being freed; staff may only log the
+  // request, and operations finalises it once the grace period has elapsed.
+  id                     String               @id @default(uuid()) @db.Uuid
+  // One report per reservation. A second arrival failure for the same booking is the same
+  // fact reported twice, not a new one.
+  reservationId          String               @unique @db.Uuid
+  reservation            Reservation          @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  providerOrganizationId String               @db.Uuid
+  branchId               String               @db.Uuid
+  reportedByUserId       String
+  reportedBy             User                 @relation("ArrivalFailureReporter", fields: [reportedByUserId], references: [id], onDelete: Restrict)
+  note                   String?              @db.VarChar(500)
+  status                 ArrivalFailureStatus @default(PENDING)
+  reportedAt             DateTime             @default(now())
+  // Set when operations decides, either way. A dismissed report is kept rather than deleted:
+  // a workshop that reports arrivals that did happen is a pattern worth being able to see.
+  resolvedAt             DateTime?
+  resolvedByUserId       String?
+  resolvedBy             User?                @relation("ArrivalFailureResolver", fields: [resolvedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([status, reportedAt])
+  @@map("arrival_failure_reports")
 }

@@ -18,6 +18,7 @@ type Entry = {
   currency: string;
   customerPriceMinor: string;
   awaitingCode: boolean;
+  arrivalReportable: boolean;
 };
 
 type Branch = { id: string; branchCode: string; nameEn: string; nameAr: string };
@@ -28,7 +29,7 @@ type Worklist = {
   entries: Entry[];
 };
 
-type Panel = { reservationId: string; kind: "fallback" | "complete" } | null;
+type Panel = { reservationId: string; kind: "fallback" | "complete" | "noshow" } | null;
 
 export function TerminalClient() {
   const { t, locale, dir } = useI18n();
@@ -47,6 +48,7 @@ export function TerminalClient() {
   const [fallbackCode, setFallbackCode] = useState("");
   const [completionCode, setCompletionCode] = useState("");
   const [amountPaid, setAmountPaid] = useState("");
+  const [noteText, setNoteText] = useState("");
 
   /**
    * The API answers in English. A workshop in Cairo reads Arabic, so known outcomes are
@@ -103,6 +105,7 @@ export function TerminalClient() {
     setFallbackCode("");
     setCompletionCode("");
     setAmountPaid("");
+    setNoteText("");
   };
 
   const send = async (url: string, body: Record<string, unknown>, okText: string) => {
@@ -232,13 +235,82 @@ export function TerminalClient() {
         </div>
 
         {entry.status === "CONFIRMED" && openPanel === null ? (
-          <button
-            type="button"
-            onClick={() => setPanel({ reservationId: entry.reservationId, kind: "fallback" })}
-            className="text-xs font-bold text-slate-700 underline"
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <button
+              type="button"
+              onClick={() => setPanel({ reservationId: entry.reservationId, kind: "fallback" })}
+              className="text-xs font-bold text-slate-700 underline"
+            >
+              {t("terminal.checkInWithCode")}
+            </button>
+            {/* The server decides this, with the same function the transaction uses: a
+                customer who is not here ten minutes early is not late, and an
+                always-available button would turn a report into a way of dropping a booking
+                the workshop no longer wants. */}
+            {entry.arrivalReportable ? (
+              <button
+                type="button"
+                onClick={() => setPanel({ reservationId: entry.reservationId, kind: "noshow" })}
+                className="text-xs font-bold text-amber-700 underline"
+                data-testid="report-no-arrival"
+              >
+                {t("terminal.reportNoArrival")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {openPanel === "noshow" ? (
+          <form
+            className="space-y-2 rounded-xl bg-amber-50 border border-amber-200 p-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send(
+                "/api/v1/provider/arrival-failure",
+                {
+                  reservationId: entry.reservationId,
+                  expectedVersion: entry.version,
+                  ...(noteText.trim() ? { note: noteText.trim() } : {}),
+                },
+                t("terminal.reportedOk")
+              );
+            }}
           >
-            {t("terminal.checkInWithCode")}
-          </button>
+            {/* Said before the tap, not after: staff who believe this cancels the booking
+                will press it expecting the slot back, and it does not do that. */}
+            <p className="text-[11px] text-amber-900 font-bold">
+              {t("terminal.reportNoArrivalExplainer")}
+            </p>
+            <label className="block text-xs font-bold text-slate-600" htmlFor="no-show-note">
+              {t("terminal.noteLabel")}
+            </label>
+            <input
+              id="no-show-note"
+              value={noteText}
+              onChange={(event) => setNoteText(event.target.value)}
+              maxLength={500}
+              className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm"
+              autoComplete="off"
+              data-testid="no-show-note"
+            />
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex-1 bg-amber-600 text-white rounded-xl py-2.5 text-sm font-bold disabled:opacity-50"
+                data-testid="submit-no-arrival"
+              >
+                {busy ? (
+                  <Loader2 className="w-4 h-4 animate-spin mx-auto" />
+                ) : (
+                  t("terminal.reportNoArrivalCta")
+                )}
+              </button>
+              <button type="button" onClick={closePanel} className="px-4 text-sm text-slate-600">
+                {t("terminal.cancel")}
+              </button>
+            </div>
+          </form>
         ) : null}
 
         {entry.status === "CHECKED_IN" && openPanel === null ? (

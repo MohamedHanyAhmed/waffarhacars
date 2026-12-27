@@ -24,11 +24,12 @@ export const RESERVATION_FLOW: Readonly<Record<ReservationStatus, readonly Reser
 } as const;
 
 /**
- * States the implemented transactions can actually produce. No-show and disputes arrive with
- * PR 6; until their transactions exist, nothing may write those states.
+ * States the implemented transactions can actually produce. Disputes arrive with PR 6; until
+ * that transaction exists, nothing may write those states.
  *
- * CHECKED_IN joined with the workshop check-in transaction in PR 5A, and COMPLETED with the
- * completion transaction in PR 5B. Widening this list is deliberate: it is the guard that
+ * CHECKED_IN joined with the workshop check-in transaction in PR 5A, COMPLETED with the
+ * completion transaction in PR 5B, and NO_SHOW with the two-step arrival-failure flow in
+ * PR 5E. Widening this list is deliberate: it is the guard that
  * stops a slice writing a state whose consequences nothing yet handles. COMPLETED earned its
  * place by arriving with the commission accrual that must exist whenever it is written.
  */
@@ -37,6 +38,7 @@ export const IMPLEMENTED_STATUSES: readonly ReservationStatus[] = [
   "CANCELLED",
   "CHECKED_IN",
   "COMPLETED",
+  "NO_SHOW",
 ];
 
 export function isTerminal(status: ReservationStatus): boolean {

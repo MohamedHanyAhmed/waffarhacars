@@ -78,24 +78,26 @@ describe("Reservation flow table", () => {
 });
 
 describe("Statuses this slice may write", () => {
-  it("is limited to confirmation, cancellation, check-in and completion", () => {
+  it("is limited to confirmation, cancellation, check-in, completion and no-show", () => {
     // Pinned on purpose: widening it is how a slice declares it can honour a state's
     // consequences, so adding one must be a deliberate edit here. Check-in joined in PR 5A,
-    // completion in PR 5B alongside the accrual that must exist whenever it is written.
+    // completion in PR 5B alongside the accrual that must exist whenever it is written, and
+    // no-show in PR 5E with the two-step flow that keeps the decision away from the workshop.
     expect([...IMPLEMENTED_STATUSES].sort()).toEqual([
       "CANCELLED",
       "CHECKED_IN",
       "COMPLETED",
       "CONFIRMED",
+      "NO_SHOW",
     ]);
   });
 
   it("blocks legal moves whose target has no transaction yet", () => {
-    // Legal in the lifecycle, but no-show and disputes arrive with PR 6.
-    expect(canTransition("CONFIRMED", "NO_SHOW")).toBe(true);
-    expect(canTransitionNow("CONFIRMED", "NO_SHOW")).toBe(false);
+    // Legal in the lifecycle, but disputes and their resolutions arrive with PR 6.
+    expect(canTransition("CHECKED_IN", "DISPUTED")).toBe(true);
     expect(canTransitionNow("CHECKED_IN", "DISPUTED")).toBe(false);
-    expect(canTransitionNow("COMPLETED", "DISPUTED")).toBe(false);
+    expect(canTransitionNow("DISPUTED", "RESOLVED_COMPLETED")).toBe(false);
+    expect(canTransitionNow("DISPUTED", "RESOLVED_CANCELLED")).toBe(false);
   });
 
   it("still permits what this slice implements", () => {
@@ -103,6 +105,7 @@ describe("Statuses this slice may write", () => {
     expect(canTransitionNow("CONFIRMED", "CANCELLED")).toBe(true);
     expect(canTransitionNow("CONFIRMED", "CHECKED_IN")).toBe(true);
     expect(canTransitionNow("CHECKED_IN", "COMPLETED")).toBe(true);
+    expect(canTransitionNow("CONFIRMED", "NO_SHOW")).toBe(true);
   });
 });
 

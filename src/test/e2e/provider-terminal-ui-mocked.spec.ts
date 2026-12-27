@@ -27,6 +27,7 @@ function worklistBody(overrides: Record<string, unknown> = {}) {
         currency: "EGP",
         customerPriceMinor: "96000",
         awaitingCode: true,
+        arrivalReportable: false,
       },
     ],
     ...overrides,
@@ -194,6 +195,93 @@ test.describe("Workshop terminal UI contract", () => {
 
     await expect(page.locator('[data-testid="terminal-notice"]')).toContainText(/checked in/i);
     expect(sent!.passPayload).toBe("wcpass:v1:sometoken");
+  });
+
+  test("offers the missed-arrival report only when the server says it may", async ({ page }) => {
+    // The rule lives on the server, with the same function the transaction uses. The screen
+    // must not second-guess it in either direction.
+    await mockWorklist(
+      page,
+      200,
+      worklistBody({
+        entries: [
+          {
+            reservationId: RESERVATION,
+            status: "CONFIRMED",
+            version: 1,
+            branchId: BRANCH,
+            scheduledStartAt: new Date().toISOString(),
+            scheduledEndAt: new Date(Date.now() + 3_600_000).toISOString(),
+            serviceNameEn: "Brake pads",
+            serviceNameAr: "تيل فرامل",
+            currency: "EGP",
+            customerPriceMinor: "96000",
+            awaitingCode: false,
+            arrivalReportable: false,
+          },
+        ],
+      })
+    );
+    await page.goto("/provider/terminal");
+
+    await expect(page.locator('[data-testid="report-no-arrival"]')).toHaveCount(0);
+  });
+
+  test("tells staff a report is not a cancellation before they file it", async ({ page }) => {
+    // Staff who believe this frees the slot will press it expecting the slot back. It does
+    // not do that, and the screen has to say so while the decision is still ahead of them.
+    await mockWorklist(
+      page,
+      200,
+      worklistBody({
+        entries: [
+          {
+            reservationId: RESERVATION,
+            status: "CONFIRMED",
+            version: 1,
+            branchId: BRANCH,
+            scheduledStartAt: new Date(Date.now() - 1_800_000).toISOString(),
+            scheduledEndAt: new Date(Date.now() + 1_800_000).toISOString(),
+            serviceNameEn: "Brake pads",
+            serviceNameAr: "تيل فرامل",
+            currency: "EGP",
+            customerPriceMinor: "96000",
+            awaitingCode: false,
+            arrivalReportable: true,
+          },
+        ],
+      })
+    );
+    let sent: Record<string, unknown> | null = null;
+    await page.route("**/api/v1/provider/arrival-failure", async (route) => {
+      sent = route.request().postDataJSON();
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({
+          command: { commandId: "c", outcome: "APPLIED", httpStatus: 201 },
+          reservationId: RESERVATION,
+          reported: true,
+          pendingOperationsReview: true,
+        }),
+      });
+    });
+
+    await page.goto("/provider/terminal");
+    await page.locator('[data-testid="report-no-arrival"]').click();
+
+    await expect(page.locator('[data-testid="submit-no-arrival"]')).toBeVisible();
+    const panel = page.locator('[data-testid="terminal-row"] form');
+    await expect(panel).toContainText(/does not cancel the booking/i);
+    await expect(panel).toContainText(/grace period/i);
+
+    await page.locator('[data-testid="no-show-note"]').fill("Waited 40 minutes");
+    await page.locator('[data-testid="submit-no-arrival"]').click();
+
+    await expect(page.locator('[data-testid="terminal-notice"]')).toContainText(/operations/i);
+    expect(sent!.reservationId).toBe(RESERVATION);
+    expect(sent!.expectedVersion).toBe(1);
+    expect(sent!.note).toBe("Waited 40 minutes");
   });
 
   test("says plainly when there is nothing to do", async ({ page }) => {
