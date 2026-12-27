@@ -188,7 +188,7 @@ describe("Completion and commission through real sessions, routes, and PostgreSQ
       orderBy: { issuedAt: "desc" },
     });
     expect(locked.attemptCount).toBe(3);
-    expect(locked.status).toBe("LOCKED");
+    expect(locked.lockedAt).not.toBeNull();
 
     // Even the correct code is refused now, and the count does not move past the limit.
     const correct = await complete(staff.session, { reservationId, confirmationCode: code });
@@ -229,9 +229,14 @@ describe("Completion and commission through real sessions, routes, and PostgreSQ
 
   it("refuses an expired code and leaves the visit checked in", async () => {
     const { staff, reservationId, code } = await readyToComplete();
+    // Shift the whole window into the past, as time passing would. Pulling expiresAt behind
+    // issuedAt is refused by the window CHECK constraint, and rightly so.
     await getPrisma().completionCredential.updateMany({
       where: { reservationId, status: "ACTIVE" },
-      data: { expiresAt: new Date(Date.now() - 60_000) },
+      data: {
+        issuedAt: new Date(Date.now() - 3_600_000),
+        expiresAt: new Date(Date.now() - 60_000),
+      },
     });
 
     const { response, body } = await complete(staff.session, {

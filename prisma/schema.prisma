@@ -1011,7 +1011,6 @@ enum CompletionCredentialStatus {
   ACTIVE
   CONSUMED
   SUPERSEDED
-  LOCKED
 }
 
 enum CommissionAccrualStatus {

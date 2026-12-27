@@ -243,11 +243,10 @@ export async function completeReservation(
         const locked = attempts >= MAX_COMPLETION_ATTEMPTS;
         await tx.completionCredential.update({
           where: { id: credential.id },
-          data: {
-            attemptCount: attempts,
-            lockedAt: locked ? now : null,
-            status: locked ? "LOCKED" : "ACTIVE",
-          },
+          // The credential stays ACTIVE and is marked by lockedAt, as the check-in pass is by
+          // fallbackLockedAt. A status that hid the row from the lookup above would make the
+          // next attempt answer "no code revealed" rather than "locked".
+          data: { attemptCount: attempts, lockedAt: locked ? now : null },
         });
         return reject(locked ? "COMPLETION_CODE_LOCKED" : "COMPLETION_CODE_INVALID", attempts);
       }

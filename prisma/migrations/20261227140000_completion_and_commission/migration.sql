@@ -9,7 +9,7 @@
 --   * non-negative money and a commission rate within 0..10000 basis points, by CHECK.
 
 -- CreateEnum
-CREATE TYPE "CompletionCredentialStatus" AS ENUM ('ACTIVE', 'CONSUMED', 'SUPERSEDED', 'LOCKED');
+CREATE TYPE "CompletionCredentialStatus" AS ENUM ('ACTIVE', 'CONSUMED', 'SUPERSEDED');
 
 -- CreateEnum
 CREATE TYPE "CommissionAccrualStatus" AS ENUM ('ACCRUED', 'SETTLED', 'WRITTEN_OFF');
