@@ -634,6 +634,62 @@ honestly rather than assumed.
   more than fifty modules, the rotation warning, the replay admission, a closed visit, and the
   empty state.
 
+#### PR 5E: Missed arrivals and no-show — **done**
+
+- **Business Outcome:** A customer who never turns up can finally be recorded as such. Until
+  this slice a booking nobody attended sat `CONFIRMED` for ever, its discount pass still
+  scannable, and the slot was never accounted for.
+- **Schema Changes:** `arrival_failure_reports` with `ArrivalFailureStatus`;
+  `IMPLEMENTED_STATUSES` gains `NO_SHOW`; permissions `reservation:read` and
+  `reservation:resolve`.
+- **API Contracts:** `POST /api/v1/provider/arrival-failure` (workshop reports),
+  `POST /api/v1/staff/reservations/:id/no-show` (operations decides),
+  `GET /api/v1/staff/arrival-failures` (the operations queue).
+- **The decision is deliberately split in two, and that is the feature.** Section 5 of this
+  document forbids workshop staff marking a booking `no_show`, and the reason is an incentive:
+  the workshop is the party that gains from the slot being freed and the customer carrying the
+  blame. So the workshop _reports_ — a row in `arrival_failure_reports`, with the reservation
+  untouched and its pass still live — and operations _decides_, but not before the scheduled
+  window plus the customer's hour. An integration test asserts the provider session is refused
+  by the operations endpoint outright, rather than merely steered away from it.
+- **Decisions of record:**
+  - **Two different gates, on purpose.** The workshop may report from the moment the window
+    opens; operations cannot finalise until an hour past its close. A customer not there ten
+    minutes early is not late, and an always-available button would turn the report into a way
+    of dropping a booking the workshop no longer wants.
+  - **The boundary favours the customer.** `isNoShowEligible` is exclusive, so at exactly one
+    hour past the window the customer still has their grace. Pinned by a unit test to the
+    millisecond.
+  - **Dismissal is a first-class outcome**, not an afterthought. A customer who arrived late,
+    or whom the workshop mistook for someone else, must have a way back; the booking stays
+    `CONFIRMED` with a working pass. The report is kept rather than deleted, because a
+    workshop whose reports are regularly dismissed is a pattern worth being able to see.
+  - **The pass is revoked only on a confirmed no-show.** A pass that still opens a discount
+    after a no-show is a discount given away for a visit that never happened; revoking it on a
+    mere report would strand a customer who turns up inside their grace period.
+  - **No money moves.** Tests assert zero accruals and zero completion records: nobody did any
+    work, so there is nothing to charge for.
+  - **`arrivalReportable` is computed server-side** with the same function the transaction
+    uses, so the screen and the rule cannot disagree and the terminal needs no clock of its
+    own. The React Compiler's ban on reading the clock during render pushed this the right
+    way.
+  - A database CHECK keeps a resolution whole: a decided report must carry both a time and an
+    author, and a pending one neither.
+- **Deliberately deferred, with reasons:**
+  - **The automated background scheduler** the spec mentions as an alternative finaliser.
+    There is no job runner in this codebase, and operations can decide today. Shipping a
+    scheduler with nothing to run it would repeat the `outbox_events` mistake.
+  - **"Penalty counted".** The lifecycle diagram marks `no_show` terminal with a penalty, but
+    there is no customer-standing model, and _how many no-shows before what consequence_ is a
+    policy decision for the owner rather than a technical one. The state now records the fact;
+    counting it toward something is a separate feature that needs that decision first.
+- **Test Strategy:** 8 unit tests on the pure grace logic, including both sides of the
+  boundary; 16 integration tests against real PostgreSQL covering the report, the refusals
+  (too early, duplicate, foreign provider, already arrived), the provider being refused the
+  operations endpoint, operations refused during grace and allowed after, dismissal leaving
+  the booking alive, double resolution, a decision with no report, the queue's `eligibleAt`,
+  the button disappearing once filed, and command replay; plus 2 terminal UI tests.
+
 ### PR 6: Commission Statements, Reconciliation & Support Console
 
 - **Business Outcome:** Periodic merchant statement batch generation, commission collection tracking, customer dispute workflows, and verified reviews.

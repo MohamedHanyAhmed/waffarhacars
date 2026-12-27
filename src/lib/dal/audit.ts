@@ -68,6 +68,8 @@ export const SECURITY_AUDIT_EVENT_TYPES = [
   "CHECK_IN_REJECTED",
   "RESERVATION_COMPLETED",
   "COMPLETION_REJECTED",
+  "ARRIVAL_FAILURE_REPORTED",
+  "ARRIVAL_FAILURE_RESOLVED",
 ] as const;
 
 export type SecurityAuditEventType = (typeof SECURITY_AUDIT_EVENT_TYPES)[number];
@@ -503,6 +505,19 @@ const CompletionRejectedMetadataSchema = z.object({
   attemptCount: z.number().int().min(0).max(3).nullable(),
 });
 
+const ArrivalFailureReportedMetadataSchema = z.object({
+  commandId: z.string().uuid(),
+  reservationId: z.string().uuid(),
+  branchId: z.string().uuid(),
+});
+
+const ArrivalFailureResolvedMetadataSchema = z.object({
+  reservationId: z.string().uuid(),
+  // Which way operations decided, and therefore whether a customer now carries a no-show.
+  outcome: z.enum(["CONFIRMED_NO_SHOW", "DISMISSED"]),
+  reportedByUserId: z.string().min(1).max(64),
+});
+
 const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
   STAFF_PROVISIONED: StaffProvisionedMetadataSchema,
   STAFF_ROLE_ASSIGNED: StaffRoleAssignedMetadataSchema,
@@ -562,6 +577,8 @@ const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
   CHECK_IN_REJECTED: CheckInRejectedMetadataSchema,
   RESERVATION_COMPLETED: CompletionMetadataSchema,
   COMPLETION_REJECTED: CompletionRejectedMetadataSchema,
+  ARRIVAL_FAILURE_REPORTED: ArrivalFailureReportedMetadataSchema,
+  ARRIVAL_FAILURE_RESOLVED: ArrivalFailureResolvedMetadataSchema,
 };
 
 /**

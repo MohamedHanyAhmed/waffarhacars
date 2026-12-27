@@ -1115,9 +1115,17 @@
       "IDEMPOTENCY_KEY_REUSED": "That action was already sent with different details.",
       "RATE_LIMITED": "Too many attempts. Wait a moment and try again.",
       "ORIGIN_DENIED": "This request was blocked for security.",
-      "UNAUTHENTICATED": "Your session has ended. Sign in again."
+      "UNAUTHENTICATED": "Your session has ended. Sign in again.",
+      "RESERVATION_NOT_REPORTABLE": "This booking cannot be reported as a missed arrival.",
+      "TOO_EARLY_TO_REPORT": "The appointment has not started yet.",
+      "ALREADY_REPORTED": "A missed arrival was already reported for this booking."
     },
-    "amountInvalid": "Enter the amount as pounds and piastres, for example 960.00."
+    "amountInvalid": "Enter the amount as pounds and piastres, for example 960.00.",
+    "reportNoArrival": "Customer did not arrive",
+    "reportNoArrivalExplainer": "This reports a missed arrival for review. It does not cancel the booking or free the slot — operations decides after the customer's one-hour grace period.",
+    "reportNoArrivalCta": "Report missed arrival",
+    "noteLabel": "Note (optional)",
+    "reportedOk": "Reported. Operations will review it after the grace period."
   },
   "reservations": {
     "title": "My reservations",

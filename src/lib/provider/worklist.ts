@@ -2,6 +2,7 @@ import "server-only";
 import type { ReservationStatus } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/db";
 import type { ProviderStaffActor } from "@/lib/provider/actor";
+import { canReportArrivalFailure } from "@/lib/reservation/no-show";
 
 /**
  * How far either side of now a scheduled arrival still belongs on the screen. A reception desk
@@ -27,6 +28,12 @@ export type WorklistEntry = {
   customerPriceMinor: string;
   /** Whether the customer has a live code to read out. Never the code itself. */
   awaitingCode: boolean;
+  /**
+   * Whether a missed arrival may be reported yet. Decided here with the same function the
+   * transaction uses, so the screen and the rule can never disagree, and so the terminal
+   * needs no clock of its own.
+   */
+  arrivalReportable: boolean;
 };
 
 export type Worklist = {
@@ -95,6 +102,9 @@ export async function branchWorklist(actor: ProviderStaffActor): Promise<Worklis
           where: { status: "ACTIVE" },
           select: { expiresAt: true, lockedAt: true },
         },
+        // A booking already reported must not offer the button again: the second report is
+        // the same fact, and the endpoint would refuse it.
+        arrivalFailureReport: { select: { status: true } },
       },
       orderBy: [{ scheduledStartAt: "asc" }, { id: "asc" }],
       take: 100,
@@ -125,6 +135,10 @@ export async function branchWorklist(actor: ProviderStaffActor): Promise<Worklis
           currency: reservation.snapshot.currency,
           customerPriceMinor: reservation.snapshot.customerPriceMinor.toString(),
           awaitingCode: live !== undefined,
+          arrivalReportable:
+            reservation.status === "CONFIRMED" &&
+            reservation.arrivalFailureReport === null &&
+            canReportArrivalFailure(reservation.scheduledStartAt, new Date(now)),
         },
       ];
     }),

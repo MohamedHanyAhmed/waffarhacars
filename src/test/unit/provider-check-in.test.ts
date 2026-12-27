@@ -174,10 +174,14 @@ describe("Reservation states this slice may write", () => {
   });
 
   it("still refuses the states PR 6 owns", () => {
-    for (const target of ["DISPUTED", "NO_SHOW"] as const) {
-      expect(canTransitionNow(target === "NO_SHOW" ? "CONFIRMED" : "CHECKED_IN", target)).toBe(
-        false
-      );
+    // NO_SHOW left this list in PR 5E, which brought the transaction that can honour it.
+    // Disputes and their resolutions remain unimplemented.
+    for (const [from, target] of [
+      ["CHECKED_IN", "DISPUTED"],
+      ["DISPUTED", "RESOLVED_COMPLETED"],
+      ["DISPUTED", "RESOLVED_CANCELLED"],
+    ] as const) {
+      expect(canTransitionNow(from, target)).toBe(false);
     }
   });
 
