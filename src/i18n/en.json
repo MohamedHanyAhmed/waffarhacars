@@ -1118,5 +1118,28 @@
       "UNAUTHENTICATED": "Your session has ended. Sign in again."
     },
     "amountInvalid": "Enter the amount as pounds and piastres, for example 960.00."
+  },
+  "reservations": {
+    "title": "My reservations",
+    "signInPrompt": "Sign in with your phone number to see your bookings.",
+    "signInCta": "Sign in",
+    "loadFailed": "Your reservations could not be loaded.",
+    "revealFailed": "That did not work. Try again.",
+    "alreadyIssued": "This was already issued once. Request a new one to see it again.",
+    "empty": "You have no bookings yet.",
+    "browseCta": "Browse offers",
+    "showPassCta": "Show my arrival pass",
+    "newPassCta": "Show a new pass",
+    "passRotationNote": "Showing a new pass retires the previous one, so only use it if the old one will not scan.",
+    "fallbackLabel": "If the scanner fails, read this out",
+    "fallbackHint": "The workshop can type this instead of scanning.",
+    "showCodeCta": "Show my confirmation code",
+    "newCodeCta": "Show a new code",
+    "codeLabel": "Read this to the workshop",
+    "codeHint": "Only give this out once the work is done. It closes the job.",
+    "expiresIn": "Expires in",
+    "codeExpired": "This code has expired. Tap to show a new one.",
+    "closed": "This visit is closed.",
+    "copy": "Copy"
   }
 }

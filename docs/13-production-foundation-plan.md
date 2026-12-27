@@ -593,6 +593,47 @@ honestly rather than assumed.
   receptionist can act on. Registering the spec in `playwright.config.ts` was required — its
   `testMatch` is an allowlist, so an unregistered spec is silently never run.
 
+#### PR 5D: Customer pass and confirmation code screen — **done**
+
+- **Business Outcome:** The customer half of the handshake. PR 5C gave the workshop a screen
+  that asks the customer to reveal a code, and PR 5B wrote the endpoint that issues one, but
+  nothing called it: `/my-reservations` has been a demo mock since the showcase baseline. The
+  terminal was asking for something the customer had no way to produce, so the loop could not
+  be closed by two real people.
+- **Schema Changes:** None. No new endpoints either — PR 4 and PR 5B already had both.
+- **Surface:** `/reservations`, listing the customer's bookings with the arrival pass (real
+  scannable QR plus the spoken fallback code) and, once checked in, the six-digit confirmation
+  code with a countdown.
+- **Decisions of record:**
+  - **The branch is read live, not from the snapshot.** The snapshot freezes the commercial
+    terms, which is what it is for; an address is not a commercial term, and someone standing
+    outside should get a corrected street or phone rather than the one captured at booking.
+    `reservationSelect` gained the branch, which is additive.
+  - **The rotation warning is shown before the tap, not after.** Issuing a pass retires the
+    previous one, so a second tap invalidates the code already on screen. The failure mode is
+    a customer at the counter holding a pass the scanner has just stopped recognising.
+  - **A reveal that returns nothing is reported as a replay**, not left as a blank card or a
+    spinner. Each plaintext exists once, so a success carrying no code means this request
+    replayed an earlier one.
+  - **Expiry is not a failure, and "not yet read" is not expiry.** The countdown starts null
+    for one frame; collapsing that into the expired branch would flash a warning under a code
+    issued a second ago.
+  - The QR reuses `generateQrMatrix`, rendered as SVG so it stays sharp for a scanner. No new
+    dependency, and the matrix is derived rather than stored.
+- **A bug the mobile run caught, worth recording as a pattern:** a failed reveal set an error
+  and then called the list reload, which cleared it. The message survived only while the
+  reload was slow, which is no guarantee. Loading now owns `loadError` and an action owns
+  `error`, and a reveal that changes nothing no longer reloads at all. It passed on desktop
+  and failed on mobile purely on timing — a reminder that one viewport passing is not the
+  same as the behaviour being right.
+- **Deliberately left alone:** `/my-reservations`, which the showcase E2E drives in both
+  viewports, for the same reason the provider demo pages were left in PR 5C.
+- **Test Strategy:** A mocked-API Playwright contract suite, 10 tests in each of two
+  viewports: the signed-out redirect back to this page, the price and address a customer needs,
+  the code and its countdown, expiry, the absence of the code before check-in, a real QR with
+  more than fifty modules, the rotation warning, the replay admission, a closed visit, and the
+  empty state.
+
 ### PR 6: Commission Statements, Reconciliation & Support Console
 
 - **Business Outcome:** Periodic merchant statement batch generation, commission collection tracking, customer dispute workflows, and verified reviews.

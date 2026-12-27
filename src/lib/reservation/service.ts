@@ -801,6 +801,19 @@ const reservationSelect = {
   customerVehicleId: true,
   createdAt: true,
   snapshot: true,
+  // The customer has to know which door to walk through. The snapshot freezes the commercial
+  // terms, not the address, so the branch is read live: if a workshop corrects its street or
+  // phone, the person standing outside should get the corrected one.
+  branch: {
+    select: {
+      id: true,
+      nameEn: true,
+      nameAr: true,
+      streetAddressEn: true,
+      streetAddressAr: true,
+      contactPhone: true,
+    },
+  },
   checkInPasses: {
     where: { status: "ACTIVE" as const },
     select: { id: true, status: true, validFrom: true, validUntil: true, issuedAt: true },
