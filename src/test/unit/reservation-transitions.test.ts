@@ -78,21 +78,24 @@ describe("Reservation flow table", () => {
 });
 
 describe("Statuses this slice may write", () => {
-  it("is limited to confirmation and cancellation", () => {
-    expect([...IMPLEMENTED_STATUSES].sort()).toEqual(["CANCELLED", "CONFIRMED"]);
+  it("is limited to confirmation, cancellation and check-in", () => {
+    // Pinned on purpose: widening it is how a slice declares it can honour a state's
+    // consequences, so adding one must be a deliberate edit here. Check-in joined in PR 5A.
+    expect([...IMPLEMENTED_STATUSES].sort()).toEqual(["CANCELLED", "CHECKED_IN", "CONFIRMED"]);
   });
 
   it("blocks legal moves whose target has no transaction yet", () => {
-    // Legal in the lifecycle, but check-in, completion and no-show arrive with PR 5.
-    expect(canTransition("CONFIRMED", "CHECKED_IN")).toBe(true);
-    expect(canTransitionNow("CONFIRMED", "CHECKED_IN")).toBe(false);
-    expect(canTransitionNow("CONFIRMED", "NO_SHOW")).toBe(false);
+    // Legal in the lifecycle, but completion and no-show arrive with PR 5B and PR 6.
+    expect(canTransition("CHECKED_IN", "COMPLETED")).toBe(true);
     expect(canTransitionNow("CHECKED_IN", "COMPLETED")).toBe(false);
+    expect(canTransitionNow("CONFIRMED", "NO_SHOW")).toBe(false);
+    expect(canTransitionNow("CHECKED_IN", "DISPUTED")).toBe(false);
   });
 
   it("still permits what this slice implements", () => {
     expect(canTransitionNow("DRAFT", "CONFIRMED")).toBe(true);
     expect(canTransitionNow("CONFIRMED", "CANCELLED")).toBe(true);
+    expect(canTransitionNow("CONFIRMED", "CHECKED_IN")).toBe(true);
   });
 });
 

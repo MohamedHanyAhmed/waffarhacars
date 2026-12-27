@@ -50,6 +50,9 @@ model User {
   reservations                Reservation[]             @relation("ReservationCustomer")
   reservationCommands         ReservationCommand[]      @relation("ReservationCommandActor")
   consumedCheckInPasses       DiscountCheckInPass[]     @relation("CheckInPassConsumedBy")
+  providerStaffMembership     ProviderStaffMembership?  @relation("ProviderStaffIdentity")
+  providerStaffCreated        ProviderStaffMembership[] @relation("ProviderStaffCreatedBy")
+  checkInsPerformed           CheckInEvent[]            @relation("CheckInStaff")
 
   @@unique([email])
   @@unique([phoneNumber])
@@ -462,9 +465,10 @@ model ProviderOrganization {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  branches     ProviderBranch[]
-  offers       Offer[]
-  reservations Reservation[]
+  branches         ProviderBranch[]
+  offers           Offer[]
+  reservations     Reservation[]
+  staffMemberships ProviderStaffMembership[]
 
   @@index([status, primaryCluster])
   @@index([createdByUserId])
@@ -514,6 +518,8 @@ model ProviderBranch {
   concurrentCapacity Int      @default(1)
 
   offers              Offer[]
+  staffAssignments    ProviderBranchAssignment[]
+  checkInEvents       CheckInEvent[]
   capabilityVersions  BranchCapabilityVersion[]
   currentCapabilities BranchCapabilityCurrent[]
   reservations        Reservation[]
@@ -869,6 +875,7 @@ model Reservation {
   snapshot      ReservationSnapshot?
   checkInPasses DiscountCheckInPass[]
   commands      ReservationCommand[]
+  checkInEvent  CheckInEvent?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -954,6 +961,7 @@ model DiscountCheckInPass {
   consumedAt       DateTime?
   consumedByUserId String?           @db.Uuid
   consumedByUser   User?             @relation("CheckInPassConsumedBy", fields: [consumedByUserId], references: [id], onDelete: Restrict)
+  checkInEvent     CheckInEvent?
 
   @@unique([tokenHash])
   @@index([reservationId, status])
@@ -979,4 +987,90 @@ model ReservationCommand {
   @@index([actorUserId, createdAt])
   @@index([reservationId, createdAt])
   @@map("reservation_commands")
+}
+
+enum ProviderStaffRole {
+  // Workshop-side roles, entirely separate from StaffRole, which is the platform's own
+  // internal directory. An attendant works the counter; a manager additionally oversees
+  // the branch. Neither carries any platform permission.
+  BRANCH_ATTENDANT
+  BRANCH_MANAGER
+}
+
+enum ProviderStaffStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum CheckInMethod {
+  SCANNED_TOKEN
+  FALLBACK_CODE
+}
+
+model ProviderStaffMembership {
+  // Ties one identity to one workshop. docs/13 section 8 calls this
+  // `organization_memberships` and section 7 calls it `provider_staff_assignments`; the
+  // name here says whose staff it is and matches the repo's `provider_` convention.
+  //
+  // `userId` is unique: one employer per identity. That keeps the authorization lookup
+  // single-valued, so a check-in can never have to choose between two memberships.
+  id                     String                     @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  userId                 String                     @unique @db.Uuid
+  user                   User                       @relation("ProviderStaffIdentity", fields: [userId], references: [id], onDelete: Restrict)
+  providerOrganizationId String                     @db.Uuid
+  providerOrganization   ProviderOrganization       @relation(fields: [providerOrganizationId], references: [id], onDelete: Restrict)
+  role                   ProviderStaffRole
+  status                 ProviderStaffStatus        @default(ACTIVE)
+  version                Int                        @default(1)
+  createdByUserId        String                     @db.Uuid
+  createdByUser          User                       @relation("ProviderStaffCreatedBy", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  branchAssignments      ProviderBranchAssignment[]
+  createdAt              DateTime                   @default(now())
+  updatedAt              DateTime                   @updatedAt
+
+  // Lets an assignment carry the provider and reference it, which is what makes
+  // cross-provider assignment structurally impossible rather than merely checked.
+  @@unique([id, providerOrganizationId])
+  @@index([providerOrganizationId, status])
+  @@map("provider_staff_memberships")
+}
+
+model ProviderBranchAssignment {
+  // Restricts a staff member to specific branches.
+  //
+  // The provider is carried here and both foreign keys are composite, so the database
+  // itself refuses an assignment whose branch belongs to a different workshop than the
+  // membership: the pair must match on both sides. No trigger and no service-level check
+  // can be forgotten. This mirrors how `offers` constrains (branchId, providerOrganizationId).
+  id                     String                  @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  membershipId           String                  @db.Uuid
+  providerOrganizationId String                  @db.Uuid
+  membership             ProviderStaffMembership @relation(fields: [membershipId, providerOrganizationId], references: [id, providerOrganizationId], onDelete: Restrict)
+  branchId               String                  @db.Uuid
+  branch                 ProviderBranch          @relation(fields: [branchId, providerOrganizationId], references: [id, providerOrganizationId], onDelete: Restrict)
+  createdAt              DateTime                @default(now())
+
+  @@unique([membershipId, branchId])
+  @@index([branchId])
+  @@map("provider_branch_assignments")
+}
+
+model CheckInEvent {
+  // The arrival record. One per reservation, enforced by the database as defence in depth
+  // behind the check-in transaction, in the same spirit as the partial unique index that
+  // keeps at most one ACTIVE pass per reservation.
+  id            String              @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  reservationId String              @unique @db.Uuid
+  reservation   Reservation         @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  passId        String              @unique @db.Uuid
+  pass          DiscountCheckInPass @relation(fields: [passId], references: [id], onDelete: Restrict)
+  branchId      String              @db.Uuid
+  branch        ProviderBranch      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  staffUserId   String              @db.Uuid
+  staffUser     User                @relation("CheckInStaff", fields: [staffUserId], references: [id], onDelete: Restrict)
+  method        CheckInMethod
+  occurredAt    DateTime            @default(now())
+
+  @@index([branchId, occurredAt])
+  @@map("check_in_events")
 }

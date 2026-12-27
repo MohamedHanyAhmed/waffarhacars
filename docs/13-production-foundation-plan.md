@@ -296,8 +296,8 @@ Standard UUIDv4 primary keys exclusively for all entities in the MVP, integer mi
 2. `customer_profiles`: Car owner profile and notification preferences.
 3. `provider_organizations`: Legal workshop entity, commercial registry, tax number.
 4. `provider_branches`: Workshop facility, coordinates, active flag, operating hours.
-5. `organization_memberships`: Ties identities to provider organizations.
-6. `branch_assignments`: Restricts staff to authorized physical branches.
+5. `organization_memberships`: Ties identities to provider organizations. **Built in PR 5A as `provider_staff_memberships`** — the `provider_` prefix matches the rest of the schema and says whose staff these are. Section 7 step 7 calls the pair `provider_staff_assignments`; the two names in this document were never consistent, and the built names supersede both.
+6. `branch_assignments`: Restricts staff to authorized physical branches. **Built in PR 5A as `provider_branch_assignments`.** Rather than a trigger, both foreign keys are composite — `(membershipId, providerOrganizationId)` and `(branchId, providerOrganizationId)` — so assigning an employee to another company's branch is rejected by the database itself and cannot be reached by any code path.
 7. `internal_staff_memberships`: Internal operations, sales, finance roles.
 8. `role_assignments`: Binds fine-grained permissions to identities.
 9. `sessions`: Active server-side sessions with token hashes and expirations.
@@ -321,7 +321,7 @@ Standard UUIDv4 primary keys exclusively for all entities in the MVP, integer mi
 27. `settlement_batches`: Periodic billing statements generated for merchants.
 28. `settlement_line_items`: Ledger mapping accruals to settlement invoices.
 29. `verified_reviews`: Ratings and reviews strictly guarded by verified completion.
-30. `idempotency_records`: Idempotent command deduplication.
+30. `idempotency_records`: Idempotent command deduplication. **Deliberately not built.** Reservations, offers and publications already deduplicate through a command row written inside the same transaction as its outcome, so a rollback removes the claim with the work. The `PENDING` claim and 60-second lease specified in section 7 exist to resolve a crash that leaves a claim stranded — a state this idiom cannot reach. PR 5A's check-in therefore extends `reservation_commands` with a `CHECK_IN` action instead of introducing a second, heavier mechanism for a problem that does not arise here.
 31. `audit_events`: Immutable audit trail for all aggregate mutations.
 32. `outbox_events`: Transactional outbox events for messaging and analytics.
 
@@ -419,8 +419,9 @@ graph TD
     PR3B --> PR3CA["PR 3C-A: Controlled Catalog + Offer Approval API"]
     PR3CA --> PR3CB["PR 3C-B: Bilingual Staff Offer UI"]
     PR3CB --> PR4["PR 4: Vehicles, Discovery, Reservation & Pass"]
-    PR4 --> PR5["PR 5: Check-in, Mutual PIN Settlement & Outbox"]
-    PR5 --> PR6["PR 6: Commission Statements, Reconciliation & Support Console"]
+    PR4 --> PR5A["PR 5A: Provider Staff Identity & Workshop Check-in"]
+    PR5A --> PR5B["PR 5B: Mutual PIN Settlement, Accrual & Outbox"]
+    PR5B --> PR6["PR 6: Commission Statements, Reconciliation & Support Console"]
 ```
 
 ### PR 0: Runtime, CI & Governance (Gate 0 — Current)
@@ -470,10 +471,51 @@ graph TD
 
 ### PR 5: Workshop Check-In, Mutual PIN Settlement & Outbox
 
-- **Business Outcome:** Provider QR check-in, on-demand customer 6-digit confirmation code, atomic completion transaction, unique commission accrual creation, and idempotency engine.
-- **Schema Changes:** `check_in_events`, `completion_credentials`, `completion_records`, `commission_accruals`, `idempotency_records`, `audit_events`, `outbox_events`.
-- **API Contracts:** `/api/v1/provider/check-in`, `/api/v1/reservations/:id/reveal-pin`, `/api/v1/provider/complete`.
-- **Test Strategy:** Concurrency tests verifying competing completion commands reject with revision conflict; boundary tests for integer-only commission rounding.
+Split into two slices. The money transaction deserves a change that is only about money, and
+check-in turned out to need something this plan never scheduled: a provider-side staff identity.
+Sections 8.5 and 8.6 list the tables for one, but no PR built them, while section 7 step 7 already
+assumed them. PR 5A closes that gap, so the authorization on `/api/v1/provider/*` can be written
+honestly rather than assumed.
+
+#### PR 5A: Provider staff identity and workshop check-in — **done**
+
+- **Business Outcome:** A workshop employee, scoped to one provider and to the branches they are
+  assigned, signs in and checks a customer in — by scanned QR token or by the spoken fallback code
+  — moving the reservation to `CHECKED_IN` exactly once and consuming the pass atomically.
+- **Schema Changes:** `provider_staff_memberships`, `provider_branch_assignments`,
+  `check_in_events`. Audit events go to the existing `security_audit_events`; no `audit_events`
+  table was added.
+- **API Contracts:** `POST /api/v1/provider/check-in`,
+  `POST|GET /api/v1/staff/providers/:id/staff` (ops-only provisioning, behind the new
+  `provider_staff:read` and `provider_staff:manage` permissions).
+- **Decisions of record:**
+  - An unknown pass and a pass issued at a branch the scanner does not work return the identical
+    `PASS_NOT_RECOGNISED`. Telling them apart would let an employee probe for arrivals at other
+    branches. The real reason is written to the audit trail, where operations can see it.
+  - The command fingerprint covers the keyed HMAC of a fallback code, never the code itself: six
+    characters over a 32-symbol alphabet is about 10^9 possibilities, so an unkeyed digest in a
+    readable table would be recoverable offline.
+  - The reservation id is reachable only through the pass, so the first read of the pass cannot be
+    locked. Correctness rests on re-verifying the pass after both `FOR UPDATE` locks are held.
+  - One employer per identity (`userId` is unique on the membership), which keeps the
+    authorization check single-valued.
+  - A workshop employee also holds a `CustomerProfile`, because `callbackOnVerification` upserts
+    one for every phone sign-in. That is correct — an employee may own a car — and it is why
+    authorization keys off the membership and never off the absence of a customer profile.
+- **Test Strategy:** Two terminals scanning one pass concurrently yield exactly one `CHECKED_IN`
+  and one `CheckInEvent`; branch-scope and cross-provider refusals; the fallback lockout at its
+  boundaries; window edges; rotated, consumed and cancelled cases; replay of both a committed and
+  a refused command.
+
+#### PR 5B: Completion PIN, accrual and outbox — next
+
+- **Business Outcome:** On-demand customer 6-digit confirmation code, atomic completion
+  transaction, unique commission accrual creation.
+- **Schema Changes:** `completion_credentials`, `completion_records`, `commission_accruals`,
+  `outbox_events`; `PIN_HMAC_SECRET`; `IMPLEMENTED_STATUSES` gains `COMPLETED`.
+- **API Contracts:** `/api/v1/reservations/:id/reveal-pin`, `/api/v1/provider/complete`.
+- **Test Strategy:** Concurrency tests verifying competing completion commands reject with
+  revision conflict; boundary tests for integer-only commission rounding.
 
 ### PR 6: Commission Statements, Reconciliation & Support Console
 

@@ -66,6 +66,10 @@ export const STAFF_PERMISSIONS = [
   "offer_draft:reject",
   "offer_publication:manage",
 
+  // Workshop staff directory (the provider's own employees, not platform staff)
+  "provider_staff:read",
+  "provider_staff:manage",
+
   // Finance & Settlement
   "payout:view",
   "payout:export",
@@ -96,6 +100,7 @@ export const ROLE_PERMISSIONS_CATALOG: Record<StaffRole, ReadonlySet<StaffPermis
     "offer_draft:create",
     "offer_draft:edit",
     "offer_draft:submit",
+    "provider_staff:read",
   ]),
   OPS_SUPERVISOR: new Set<StaffPermission>([
     "staff:read",
@@ -121,6 +126,8 @@ export const ROLE_PERMISSIONS_CATALOG: Record<StaffRole, ReadonlySet<StaffPermis
     "offer_draft:approve",
     "offer_draft:reject",
     "offer_publication:manage",
+    "provider_staff:read",
+    "provider_staff:manage",
   ]),
   FINANCE_OFFICER: new Set<StaffPermission>([
     "staff:read",
@@ -135,6 +142,7 @@ export const ROLE_PERMISSIONS_CATALOG: Record<StaffRole, ReadonlySet<StaffPermis
     "staff:provision",
     "staff:manage_roles",
     "audit:read",
+    "provider_staff:read",
   ]),
 };
 
