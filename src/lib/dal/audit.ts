@@ -61,6 +61,11 @@ export const SECURITY_AUDIT_EVENT_TYPES = [
   "BRANCH_CAPABILITY_APPROVED",
   "BRANCH_CAPABILITY_REJECTED",
   "BRANCH_CAPABILITY_WITHDRAWN",
+
+  // Workshop staff and arrivals
+  "PROVIDER_STAFF_PROVISIONED",
+  "RESERVATION_CHECKED_IN",
+  "CHECK_IN_REJECTED",
 ] as const;
 
 export type SecurityAuditEventType = (typeof SECURITY_AUDIT_EVENT_TYPES)[number];
@@ -134,7 +139,9 @@ export function validateTargetIdentifier(target: unknown): string | null {
     prefix === "vehicle_make" ||
     prefix === "vehicle_model" ||
     prefix === "customer_vehicle" ||
-    prefix === "branch_capability"
+    prefix === "branch_capability" ||
+    prefix === "reservation" ||
+    prefix === "provider_staff_membership"
   ) {
     if (UUID_REGEX.test(identifier)) {
       return `${prefix}:${identifier.toLowerCase()}`;
@@ -413,6 +420,46 @@ const FitmentMetadataSchema = z.object({
   version: z.number().int().positive(),
 });
 
+const ProviderStaffProvisionedMetadataSchema = z.object({
+  commandId: z.string().uuid(),
+  providerOrganizationId: z.string().uuid(),
+  membershipId: z.string().uuid(),
+  role: z.enum(["BRANCH_ATTENDANT", "BRANCH_MANAGER"]),
+  branchCount: z.number().int().min(1),
+  userAlreadyExisted: z.boolean(),
+});
+
+const CheckInMetadataSchema = z.object({
+  commandId: z.string().uuid(),
+  reservationId: z.string().uuid(),
+  branchId: z.string().uuid(),
+  method: z.enum(["SCANNED_TOKEN", "FALLBACK_CODE"]),
+});
+
+/**
+ * A refused check-in. `scannedBranchId` is the branch the staff member was acting for, which
+ * differs from the pass's branch exactly in the case the caller is deliberately not told
+ * about: a pass presented at the wrong workshop reads as unrecognised to the scanner, and
+ * only this record lets operations see that it was in fact a branch mismatch.
+ */
+const CheckInRejectedMetadataSchema = z.object({
+  commandId: z.string().uuid(),
+  reason: z.enum([
+    "PASS_NOT_RECOGNISED",
+    "BRANCH_MISMATCH",
+    "BRANCH_NOT_ASSIGNED",
+    "PASS_NOT_ACTIVE",
+    "PASS_OUT_OF_WINDOW",
+    "PASS_LOCKED",
+    "FALLBACK_CODE_INVALID",
+    "RESERVATION_NOT_CHECKABLE",
+    "VERSION_CONFLICT",
+  ]),
+  reservationId: z.string().uuid().nullable(),
+  scannedBranchId: z.string().uuid().nullable(),
+  fallbackAttemptCount: z.number().int().min(0).max(3).nullable(),
+});
+
 const BranchCapabilityMetadataSchema = z.object({
   action: z.enum([
     "CREATE_CAPABILITY",
@@ -481,6 +528,11 @@ export const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny
   BRANCH_CAPABILITY_APPROVED: BranchCapabilityMetadataSchema,
   BRANCH_CAPABILITY_REJECTED: BranchCapabilityMetadataSchema,
   BRANCH_CAPABILITY_WITHDRAWN: BranchCapabilityMetadataSchema,
+
+  // Workshop staff and arrivals
+  PROVIDER_STAFF_PROVISIONED: ProviderStaffProvisionedMetadataSchema,
+  RESERVATION_CHECKED_IN: CheckInMetadataSchema,
+  CHECK_IN_REJECTED: CheckInRejectedMetadataSchema,
 };
 
 /**

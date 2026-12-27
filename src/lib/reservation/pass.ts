@@ -111,6 +111,33 @@ export function hashFallbackCode(args: {
     .digest("hex");
 }
 
+/**
+ * A keyed digest of a presented credential, for use in a command fingerprint.
+ *
+ * A command fingerprint is stored in the clear, so it must not be something an attacker with
+ * read access could invert. A 128-bit token's sha256 is safe to use directly, but a
+ * six-character fallback code spans only about 10^9 possibilities and would fall to an
+ * offline search in seconds. This keys the digest with PASS_HMAC_SECRET so it cannot be
+ * reproduced without the secret, while still differing for every distinct code — which is
+ * what keeps two different wrong guesses two separate attempts rather than one replay.
+ *
+ * Unlike `hashFallbackCode` this is deliberately not bound to a branch or key version: it
+ * identifies an attempt, it never authenticates one.
+ */
+export function fingerprintCredential(args: {
+  reservationId: string | null;
+  credential: string;
+  secret?: string;
+}): string {
+  const secret = args.secret || passSecret();
+  return crypto
+    .createHmac("sha256", secret)
+    .update(
+      `checkin-fingerprint:v1\0${args.reservationId ?? "unknown"}\0${args.credential.toUpperCase()}`
+    )
+    .digest("hex");
+}
+
 /** Constant-time comparison of two hex digests of equal length. */
 export function digestsMatch(a: string, b: string): boolean {
   if (a.length !== b.length) return false;

@@ -53,6 +53,25 @@ describe("DAL Security Audit Unit Tests", () => {
       );
     });
 
+    it("accepts the aggregates PR 5A audits", () => {
+      expect(validateTargetIdentifier("reservation:d4e5f6a1-b2c3-4d4e-8f5a-6b7c8d9e0f1a")).toBe(
+        "reservation:d4e5f6a1-b2c3-4d4e-8f5a-6b7c8d9e0f1a"
+      );
+      expect(
+        validateTargetIdentifier("provider_staff_membership:e5f6a1b2-c3d4-4e5f-9a6b-7c8d9e0f1a2b")
+      ).toBe("provider_staff_membership:e5f6a1b2-c3d4-4e5f-9a6b-7c8d9e0f1a2b");
+    });
+
+    it("rejects a bare UUID, which is how an audit target goes silently missing", () => {
+      // A caller that forgets the prefix does not get an error: the row is written with a
+      // NULL target and nothing can be traced back to the thing it happened to. Every call
+      // site must prefix, and this pins why.
+      expect(validateTargetIdentifier("d4e5f6a1-b2c3-4d4e-8f5a-6b7c8d9e0f1a")).toBeNull();
+      expect(
+        validateTargetIdentifier("reservations:d4e5f6a1-b2c3-4d4e-8f5a-6b7c8d9e0f1a")
+      ).toBeNull();
+    });
+
     it("rejects arbitrary strings, malformed UUIDs, URLs, and injection attempts", () => {
       expect(validateTargetIdentifier("malformed-target")).toBeNull();
       expect(validateTargetIdentifier("staff_membership:not-a-uuid")).toBeNull();

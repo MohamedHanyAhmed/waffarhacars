@@ -80,7 +80,7 @@ export type IssuePassInput = z.infer<typeof IssuePassSchema>;
  */
 export const MINIMUM_BOOKING_LEAD_MINUTES = 30;
 
-function fingerprintOf(actorUserId: string, action: string, payload: unknown): string {
+export function fingerprintOf(actorUserId: string, action: string, payload: unknown): string {
   return crypto
     .createHash("sha256")
     .update(`reservation-command:v1\0${action}\0${actorUserId}\0${JSON.stringify(payload)}`)
@@ -99,7 +99,7 @@ export type CommandReceipt = {
   createdAt: Date;
 };
 
-type CommandRow = {
+export type CommandRow = {
   commandId: string;
   action: string;
   reservationId: string | null;
@@ -111,7 +111,7 @@ type CommandRow = {
   createdAt: Date;
 };
 
-function receipt(row: CommandRow): CommandReceipt {
+export function receipt(row: CommandRow): CommandReceipt {
   return {
     commandId: row.commandId,
     action: row.action,
@@ -205,7 +205,7 @@ async function lockCustomerBooking(
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`reservation:customer:${customerUserId}:${offerId}:${customerVehicleId}`}, 0))`;
 }
 
-async function priorCommand(
+export async function priorCommand(
   tx: TxClient,
   commandId: string,
   actorUserId: string,
