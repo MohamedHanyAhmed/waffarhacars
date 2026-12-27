@@ -54,3 +54,37 @@ describe("Generated migrations contain SQL and nothing else", () => {
     }
   });
 });
+
+/**
+ * `User.id` is a uuid column, but Prisma types it `String`, so a relation field that forgets
+ * `@db.Uuid` validates, generates, passes the drift check and typechecks — and then Postgres
+ * refuses the foreign key with 42804 at deploy time, because text cannot reference uuid.
+ * Found exactly that way. Nothing else in the repo compares a relation's native type to its
+ * target's, so this is the guard.
+ */
+describe("Relations to uuid primary keys declare their native type", () => {
+  const schema = fs.readFileSync(path.join(process.cwd(), "prisma", "schema.prisma"), "utf8");
+
+  it("gives every User relation's scalar field @db.Uuid", () => {
+    // Collect the scalar fields each User relation is built from, then check their declarations.
+    const relationFields = [
+      ...schema.matchAll(
+        /@relation\((?:"[^"]*",\s*)?fields:\s*\[([^\]]+)\],\s*references:\s*\[id\]/g
+      ),
+    ]
+      .flatMap((match) => match[1].split(",").map((field) => field.trim()))
+      .filter((field) => /UserId$/.test(field));
+
+    expect(relationFields.length).toBeGreaterThan(5);
+
+    for (const field of new Set(relationFields)) {
+      const declarations = [
+        ...schema.matchAll(new RegExp(`^\\s+${field}\\s+String\\??(.*)$`, "gm")),
+      ];
+      expect(declarations.length, `no declaration found for ${field}`).toBeGreaterThan(0);
+      for (const declaration of declarations) {
+        expect(declaration[1], `${field} is missing @db.Uuid`).toContain("@db.Uuid");
+      }
+    }
+  });
+});

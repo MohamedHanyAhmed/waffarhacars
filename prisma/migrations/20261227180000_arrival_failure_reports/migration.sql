@@ -7,12 +7,12 @@ CREATE TABLE "arrival_failure_reports" (
     "reservationId" UUID NOT NULL,
     "providerOrganizationId" UUID NOT NULL,
     "branchId" UUID NOT NULL,
-    "reportedByUserId" TEXT NOT NULL,
+    "reportedByUserId" UUID NOT NULL,
     "note" VARCHAR(500),
     "status" "ArrivalFailureStatus" NOT NULL DEFAULT 'PENDING',
     "reportedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "resolvedAt" TIMESTAMP(3),
-    "resolvedByUserId" TEXT,
+    "resolvedByUserId" UUID,
 
     CONSTRAINT "arrival_failure_reports_pkey" PRIMARY KEY ("id")
 );

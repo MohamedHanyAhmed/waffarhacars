@@ -1181,7 +1181,7 @@ model ArrivalFailureReport {
   reservation            Reservation          @relation(fields: [reservationId], references: [id], onDelete: Restrict)
   providerOrganizationId String               @db.Uuid
   branchId               String               @db.Uuid
-  reportedByUserId       String
+  reportedByUserId       String               @db.Uuid
   reportedBy             User                 @relation("ArrivalFailureReporter", fields: [reportedByUserId], references: [id], onDelete: Restrict)
   note                   String?              @db.VarChar(500)
   status                 ArrivalFailureStatus @default(PENDING)
@@ -1189,7 +1189,7 @@ model ArrivalFailureReport {
   // Set when operations decides, either way. A dismissed report is kept rather than deleted:
   // a workshop that reports arrivals that did happen is a pattern worth being able to see.
   resolvedAt             DateTime?
-  resolvedByUserId       String?
+  resolvedByUserId       String?              @db.Uuid
   resolvedBy             User?                @relation("ArrivalFailureResolver", fields: [resolvedByUserId], references: [id], onDelete: Restrict)
 
   @@index([status, reportedAt])
