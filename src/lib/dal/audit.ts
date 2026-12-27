@@ -66,6 +66,8 @@ export const SECURITY_AUDIT_EVENT_TYPES = [
   "PROVIDER_STAFF_PROVISIONED",
   "RESERVATION_CHECKED_IN",
   "CHECK_IN_REJECTED",
+  "RESERVATION_COMPLETED",
+  "COMPLETION_REJECTED",
 ] as const;
 
 export type SecurityAuditEventType = (typeof SECURITY_AUDIT_EVENT_TYPES)[number];
@@ -476,7 +478,32 @@ const BranchCapabilityMetadataSchema = z.object({
   version: z.number().int().positive(),
 });
 
-export const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
+export const CompletionMetadataSchema = z.object({
+  commandId: z.string().uuid(),
+  reservationId: z.string().uuid(),
+  branchId: z.string().uuid(),
+  // The money is recorded as a string: the ledger figure is a BigInt of piastres and must
+  // not pass through a float on its way into the audit trail.
+  commissionAmountMinor: z.string().regex(/^\d{1,19}$/),
+  currency: z.string().length(3),
+});
+
+const CompletionRejectedMetadataSchema = z.object({
+  commandId: z.string().uuid(),
+  reason: z.enum([
+    "BRANCH_NOT_ASSIGNED",
+    "RESERVATION_NOT_COMPLETABLE",
+    "VERSION_CONFLICT",
+    "NO_COMPLETION_CODE",
+    "COMPLETION_CODE_EXPIRED",
+    "COMPLETION_CODE_LOCKED",
+    "COMPLETION_CODE_INVALID",
+  ]),
+  reservationId: z.string().uuid(),
+  attemptCount: z.number().int().min(0).max(3).nullable(),
+});
+
+const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
   STAFF_PROVISIONED: StaffProvisionedMetadataSchema,
   STAFF_ROLE_ASSIGNED: StaffRoleAssignedMetadataSchema,
   STAFF_ACCESS_DENIED: StaffAccessDeniedMetadataSchema,
@@ -533,6 +560,8 @@ export const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny
   PROVIDER_STAFF_PROVISIONED: ProviderStaffProvisionedMetadataSchema,
   RESERVATION_CHECKED_IN: CheckInMetadataSchema,
   CHECK_IN_REJECTED: CheckInRejectedMetadataSchema,
+  RESERVATION_COMPLETED: CompletionMetadataSchema,
+  COMPLETION_REJECTED: CompletionRejectedMetadataSchema,
 };
 
 /**

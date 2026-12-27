@@ -12,6 +12,7 @@ import {
   discountMinor,
 } from "@/lib/money";
 import { issuePassCredentials } from "./pass";
+import { issueCompletionCredential } from "./completion-pin";
 import { RESERVATION_REVISION, canTransitionNow } from "./transitions";
 
 /**
@@ -73,6 +74,9 @@ export type CancelReservationInput = z.infer<typeof CancelReservationSchema>;
 
 export const IssuePassSchema = z.object({ commandId: uuid }).strict();
 export type IssuePassInput = z.infer<typeof IssuePassSchema>;
+
+export const RevealCompletionCodeSchema = z.object({ commandId: uuid }).strict();
+export type RevealCompletionCodeInput = z.infer<typeof RevealCompletionCodeSchema>;
 
 /**
  * How long before the appointment a booking must be made. Blocks a reservation created
@@ -689,6 +693,97 @@ export async function issueReservationPass(
     { timeout: 15_000 }
   );
 }
+
+/**
+ * Reveals the customer's half of the mutual completion handshake.
+ *
+ * Only available once the car is actually in the workshop: before check-in there is nothing
+ * to confirm, and a code revealed early could be read off a phone and used to close a job
+ * that never happened.
+ *
+ * Each reveal supersedes the previous code rather than returning it, because only a keyed
+ * digest is stored. A replayed command therefore returns the receipt with no code at all —
+ * the same honest answer `issueReservationPass` gives, since the plaintext cannot be
+ * recovered and inventing a fresh one would break the replay contract.
+ */
+export async function revealCompletionCode(
+  actor: { userId: string },
+  reservationId: string,
+  input: RevealCompletionCodeInput
+): Promise<CompletionCodeResult> {
+  const prisma = getPrisma();
+  const action = "REVEAL_COMPLETION_CODE";
+  const fingerprint = fingerprintOf(actor.userId, action, { reservationId });
+
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT set_config('lock_timeout', '3000ms', true)`;
+      const replay = await priorCommand(tx, input.commandId, actor.userId, action, fingerprint);
+      if (replay) {
+        return { command: replay, reservationId: replay.reservationId, completionCode: null };
+      }
+
+      const [current] = await tx.$queryRaw<
+        Array<{ id: string; status: ReservationStatus; version: number }>
+      >`
+        SELECT id, status, version
+        FROM reservations
+        WHERE id = ${reservationId}::uuid AND "customerUserId" = ${actor.userId}::uuid
+        FOR UPDATE
+      `;
+      if (!current) {
+        throw new ReservationError(404, "RESERVATION_NOT_FOUND", "Reservation not found.");
+      }
+
+      let errorCode: string | null = null;
+      let httpStatus = 201;
+      if (current.status !== "CHECKED_IN") {
+        errorCode = "COMPLETION_CODE_NOT_AVAILABLE";
+        httpStatus = 409;
+      }
+
+      let completionCode: { code: string; expiresAt: Date } | null = null;
+      if (!errorCode) {
+        const now = new Date();
+        await tx.completionCredential.updateMany({
+          where: { reservationId: current.id, status: "ACTIVE" },
+          data: { status: "SUPERSEDED", supersededAt: now },
+        });
+        const credential = issueCompletionCredential({ reservationId: current.id, now });
+        await tx.completionCredential.create({
+          data: { reservationId: current.id, ...credential.persisted },
+        });
+        completionCode = {
+          code: credential.plaintext.code,
+          expiresAt: credential.persisted.expiresAt,
+        };
+      }
+
+      const recorded = await tx.reservationCommand.create({
+        data: {
+          commandId: input.commandId,
+          actorUserId: actor.userId,
+          action,
+          reservationId: current.id,
+          fingerprint,
+          outcome: errorCode ? "REJECTED" : "APPLIED",
+          httpStatus,
+          errorCode,
+          resultVersion: current.version,
+          resultStatus: current.status,
+        },
+      });
+      return { command: receipt(recorded), reservationId: current.id, completionCode };
+    },
+    { timeout: 15_000 }
+  );
+}
+
+export type CompletionCodeResult = {
+  command: CommandReceipt;
+  reservationId: string | null;
+  completionCode: { code: string; expiresAt: Date } | null;
+};
 
 const reservationSelect = {
   id: true,

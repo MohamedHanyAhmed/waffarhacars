@@ -168,11 +168,9 @@ describe("Reservation states this slice may write", () => {
     expect(canTransitionNow("CONFIRMED", "CHECKED_IN")).toBe(true);
   });
 
-  it("still refuses COMPLETED, which arrives with PR 5B", () => {
-    // Legal in the documented lifecycle, but no transaction can honour it yet: completion
-    // must create a commission accrual, and that table does not exist.
+  it("admits COMPLETED, which PR 5B added with its accrual", () => {
     expect(canTransition("CHECKED_IN", "COMPLETED")).toBe(true);
-    expect(canTransitionNow("CHECKED_IN", "COMPLETED")).toBe(false);
+    expect(canTransitionNow("CHECKED_IN", "COMPLETED")).toBe(true);
   });
 
   it("still refuses the states PR 6 owns", () => {

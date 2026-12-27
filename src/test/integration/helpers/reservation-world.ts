@@ -22,6 +22,8 @@ import { POST as approvePolicyRoute } from "@/app/api/v1/staff/branches/[branchI
 import { POST as publicationRoute } from "@/app/api/v1/staff/ops/offers/[offerId]/publication/route";
 import { POST as createReservationRoute } from "@/app/api/v1/reservations/route";
 import { POST as issuePassRoute } from "@/app/api/v1/reservations/[reservationId]/pass/route";
+import { POST as checkInRoute } from "@/app/api/v1/provider/check-in/route";
+import { POST as revealCodeRoute } from "@/app/api/v1/reservations/[reservationId]/completion-code/route";
 
 export const databaseUrl =
   process.env.DATABASE_URL ||
@@ -630,4 +632,63 @@ export async function expectStaff(
     session: string;
     userId: string;
   };
+}
+
+export type CheckInBody = {
+  commandId?: string;
+  expectedVersion?: number;
+  passPayload?: string;
+  reservationId?: string;
+  fallbackCode?: string;
+};
+
+/** Drives the real check-in route. Defaults make the common, valid call the short one. */
+export async function checkIn(session: string | undefined, body: CheckInBody) {
+  const response = await checkInRoute(
+    request("/api/v1/provider/check-in", "POST", session, {
+      commandId: crypto.randomUUID(),
+      expectedVersion: 1,
+      ...body,
+    })
+  );
+  return { response, body: await response.json() };
+}
+
+/** A confirmed reservation with its pass window open and an employee who may scan it. */
+export async function arrival(options: Parameters<typeof fixture>[0] = {}) {
+  const f = await fixture(options);
+  const staff = await expectStaff(f);
+  const booked = await book(f);
+  expect(booked.response.status).toBe(201);
+  const reservationId = booked.body.reservationId as string;
+  await openPassWindow(reservationId);
+  return {
+    f,
+    staff,
+    reservationId,
+    payload: booked.body.pass.payload as string,
+    fallbackCode: booked.body.pass.fallbackCode as string,
+  };
+}
+
+/**
+ * A car already checked in, which is where completion begins. The version is returned
+ * because check-in advances it, and the completion command must supply the current one.
+ */
+export async function checkedIn(options: Parameters<typeof fixture>[0] = {}) {
+  const visit = await arrival(options);
+  const { response } = await checkIn(visit.staff.session, { passPayload: visit.payload });
+  expect(response.status).toBe(200);
+  return { ...visit, version: 2 };
+}
+
+/** Reveals a confirmation code as the customer would, returning the plaintext once. */
+export async function revealCompletionCode(f: Fixture, reservationId: string) {
+  const response = await revealCodeRoute(
+    request(`/api/v1/reservations/${reservationId}/completion-code`, "POST", f.customer.session, {
+      commandId: crypto.randomUUID(),
+    }),
+    { params: Promise.resolve({ reservationId }) }
+  );
+  return { response, body: await response.json() };
 }

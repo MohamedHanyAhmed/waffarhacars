@@ -5,7 +5,9 @@ import { POST as checkInRoute } from "@/app/api/v1/provider/check-in/route";
 import { POST as provisionStaffRoute } from "@/app/api/v1/staff/providers/[id]/staff/route";
 import { POST as cancelReservationRoute } from "@/app/api/v1/reservations/[reservationId]/cancel/route";
 import {
+  arrival,
   book,
+  checkIn,
   closePassWindow,
   expectStaff,
   fixture,
@@ -17,42 +19,6 @@ import {
   setupIntegrationWorld,
   teardownIntegrationWorld,
 } from "./helpers/reservation-world";
-
-type CheckInBody = {
-  commandId?: string;
-  expectedVersion?: number;
-  passPayload?: string;
-  reservationId?: string;
-  fallbackCode?: string;
-};
-
-async function checkIn(session: string | undefined, body: CheckInBody) {
-  const response = await checkInRoute(
-    request("/api/v1/provider/check-in", "POST", session, {
-      commandId: crypto.randomUUID(),
-      expectedVersion: 1,
-      ...body,
-    })
-  );
-  return { response, body: await response.json() };
-}
-
-/** A confirmed reservation with its pass window open and a staff member who may scan it. */
-async function arrival(options: Parameters<typeof fixture>[0] = {}) {
-  const f = await fixture(options);
-  const staff = await expectStaff(f);
-  const booked = await book(f);
-  expect(booked.response.status).toBe(201);
-  const reservationId = booked.body.reservationId as string;
-  await openPassWindow(reservationId);
-  return {
-    f,
-    staff,
-    reservationId,
-    payload: booked.body.pass.payload as string,
-    fallbackCode: booked.body.pass.fallbackCode as string,
-  };
-}
 
 describe("Workshop check-in through real sessions, routes, and PostgreSQL", () => {
   beforeAll(setupIntegrationWorld);
