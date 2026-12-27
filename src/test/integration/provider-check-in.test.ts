@@ -137,7 +137,11 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
         latitude: "30.060000",
         longitude: "31.330000",
         contactPhone: "+20100000000",
-        operatingHours: {},
+        // Must be a non-empty array: the staff providers endpoint returns every provider
+        // with every branch and parses each one, so a single branch that fails
+        // OperatingHoursSchema makes that endpoint fail for everyone, not just for this
+        // test. An empty object here took down the offer form in the E2E suite.
+        operatingHours: [{ dayOfWeek: 1, openTime: "09:00", closeTime: "17:00", isClosed: false }],
         status: "ACTIVE",
       },
     });
