@@ -84,7 +84,7 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
     expect(event.staffUserId).toBe(staff.userId);
 
     const audit = await db.securityAuditEvent.findFirst({
-      where: { eventType: "RESERVATION_CHECKED_IN", targetEntity: reservationId },
+      where: { eventType: "RESERVATION_CHECKED_IN", targetEntity: `reservation:${reservationId}` },
     });
     expect(audit).not.toBeNull();
   });
@@ -160,7 +160,10 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
 
     // The truth is recorded where operations can see it, and only there.
     const audit = await db.securityAuditEvent.findFirst({
-      where: { eventType: "CHECK_IN_REJECTED", targetEntity: booked.body.reservationId },
+      where: {
+        eventType: "CHECK_IN_REJECTED",
+        targetEntity: `reservation:${booked.body.reservationId}`,
+      },
       orderBy: { timestamp: "desc" },
     });
     expect((audit?.metadata as { reason?: string })?.reason).toBe("BRANCH_MISMATCH");
@@ -434,7 +437,10 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
     const refusedUser = await checkIn(suspendedUser.staff.session, {
       passPayload: suspendedUser.payload,
     });
-    expect(refusedUser.response.status).toBe(401);
+    // 403, not 401: a suspended account is refused by the platform's own session policy
+    // before any provider logic runs. Only membership status is this slice's to conceal, and
+    // overriding a platform-wide decision to make the two look alike would be the wrong call.
+    expect(refusedUser.response.status).toBe(403);
   });
 
   it("refuses a customer, a platform staff member and an anonymous caller", async () => {

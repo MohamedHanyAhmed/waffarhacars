@@ -186,7 +186,7 @@ export async function provisionProviderStaff(
       {
         actorUserId: actor.userId,
         eventType: "PROVIDER_STAFF_PROVISIONED",
-        targetEntity: membership.id,
+        targetEntity: `provider_staff_membership:${membership.id}`,
         ipFingerprint,
         metadata: {
           commandId: input.commandId,

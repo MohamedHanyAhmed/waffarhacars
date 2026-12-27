@@ -171,7 +171,7 @@ export async function executeCheckIn(
         {
           actorUserId: actor.userId,
           eventType: "CHECK_IN_REJECTED",
-          targetEntity: reservationId ?? undefined,
+          targetEntity: reservationId ? `reservation:${reservationId}` : undefined,
           ipFingerprint,
           metadata: {
             commandId: input.commandId,
@@ -316,7 +316,7 @@ export async function executeCheckIn(
       {
         actorUserId: actor.userId,
         eventType: "RESERVATION_CHECKED_IN",
-        targetEntity: reservation.id,
+        targetEntity: `reservation:${reservation.id}`,
         ipFingerprint,
         metadata: {
           commandId: input.commandId,

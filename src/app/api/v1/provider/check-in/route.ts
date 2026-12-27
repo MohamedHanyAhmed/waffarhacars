@@ -5,6 +5,7 @@ import { getServerEnv } from "@/lib/env";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { validateRequestOrigin } from "@/lib/security/origin";
 import { providerStaffActor } from "@/lib/provider/actor";
+import { ReservationError } from "@/lib/reservation/service";
 import {
   CheckInError,
   CheckInSchema,
@@ -69,6 +70,9 @@ export async function POST(req: NextRequest): Promise<Response> {
   } catch (error) {
     if (error instanceof CheckInError) return error.toResponse();
     if (error instanceof AuthorizationError) return error.toResponse();
+    // Check-in shares the reservation command helpers, so it also inherits their errors —
+    // IDEMPOTENCY_KEY_REUSED comes from priorCommand, not from anything in this module.
+    if (error instanceof ReservationError) return error.toResponse();
     reportUnexpected(error);
     return Response.json(
       { error: "INTERNAL_ERROR", message: "An unexpected error occurred." },

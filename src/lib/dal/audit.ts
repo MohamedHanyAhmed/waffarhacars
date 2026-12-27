@@ -139,7 +139,9 @@ export function validateTargetIdentifier(target: unknown): string | null {
     prefix === "vehicle_make" ||
     prefix === "vehicle_model" ||
     prefix === "customer_vehicle" ||
-    prefix === "branch_capability"
+    prefix === "branch_capability" ||
+    prefix === "reservation" ||
+    prefix === "provider_staff_membership"
   ) {
     if (UUID_REGEX.test(identifier)) {
       return `${prefix}:${identifier.toLowerCase()}`;
