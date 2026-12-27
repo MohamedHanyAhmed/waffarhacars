@@ -115,6 +115,7 @@ jobs:
           OTP_SMS_PROVIDER: test
           STAFF_LOGIN_HMAC_KEY: ci-staff-login-test-secret-at-least-32-chars-long
           PASS_HMAC_SECRET: ci-checkin-pass-test-secret-at-least-32-chars-long
+          PIN_HMAC_SECRET: ci-completion-pin-test-secret-at-least-32-chars-long
 
       - name: Production Build
         run: npm run build
@@ -145,6 +146,7 @@ jobs:
           OTP_SMS_PROVIDER: test
           STAFF_LOGIN_HMAC_KEY: ci-staff-login-test-secret-at-least-32-chars-long
           PASS_HMAC_SECRET: ci-checkin-pass-test-secret-at-least-32-chars-long
+          PIN_HMAC_SECRET: ci-completion-pin-test-secret-at-least-32-chars-long
 
       - name: Upload Playwright Diagnostics on Failure
         # actions/upload-artifact@v4.6.2

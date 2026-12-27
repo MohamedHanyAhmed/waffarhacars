@@ -420,7 +420,7 @@ graph TD
     PR3CA --> PR3CB["PR 3C-B: Bilingual Staff Offer UI"]
     PR3CB --> PR4["PR 4: Vehicles, Discovery, Reservation & Pass"]
     PR4 --> PR5A["PR 5A: Provider Staff Identity & Workshop Check-in"]
-    PR5A --> PR5B["PR 5B: Mutual PIN Settlement, Accrual & Outbox"]
+    PR5A --> PR5B["PR 5B: Completion Code & Commission Accrual"]
     PR5B --> PR6["PR 6: Commission Statements, Reconciliation & Support Console"]
 ```
 
@@ -507,15 +507,46 @@ honestly rather than assumed.
   boundaries; window edges; rotated, consumed and cancelled cases; replay of both a committed and
   a refused command.
 
-#### PR 5B: Completion PIN, accrual and outbox — next
+#### PR 5B: Completion confirmation code and commission accrual — **done**
 
-- **Business Outcome:** On-demand customer 6-digit confirmation code, atomic completion
-  transaction, unique commission accrual creation.
-- **Schema Changes:** `completion_credentials`, `completion_records`, `commission_accruals`,
-  `outbox_events`; `PIN_HMAC_SECRET`; `IMPLEMENTED_STATUSES` gains `COMPLETED`.
-- **API Contracts:** `/api/v1/reservations/:id/reveal-pin`, `/api/v1/provider/complete`.
-- **Test Strategy:** Concurrency tests verifying competing completion commands reject with
-  revision conflict; boundary tests for integer-only commission rounding.
+- **Business Outcome:** The customer reveals a six-digit code on their phone and reads it to
+  the workshop, which enters it. The reservation becomes `COMPLETED` and the platform's
+  commission is accrued in the same transaction, so a completed job without a receivable —
+  or a receivable without a completed job — cannot exist.
+- **Schema Changes:** `completion_credentials`, `completion_records`, `commission_accruals`;
+  `PIN_HMAC_SECRET`; `IMPLEMENTED_STATUSES` gains `COMPLETED`.
+- **API Contracts:** `POST /api/v1/reservations/:id/completion-code` (customer),
+  `POST /api/v1/provider/complete` (workshop staff).
+- **Decisions of record:**
+  - **Commission accrues on the frozen snapshot, never on the amount paid.** The rate was
+    agreed for the job the platform brokered. Charging on extras sold at the counter would
+    claim commission on work it did not introduce, and deriving the bill from a figure the
+    payer reports would let the payer choose what it owes. `amountPaidMinor` is recorded in
+    `completion_records` for reconciliation and deliberately does not reach the accrual.
+  - The accrual is **recomputed from the frozen figures and checked against the frozen
+    result** rather than copied. If the two disagree, the snapshot was written under a
+    different rule than the one in force, and the transaction aborts instead of posting
+    whichever number happened to be stored.
+  - A **separate `PIN_HMAC_SECRET`**. The pass secret is exercised by every scanner on every
+    arrival; this one guards the step that creates a receivable, so compromising the busier
+    credential must not also forge completions. The env validator holds it to the same
+    strength rules and requires it to be distinct from all six other secrets.
+  - The code is only revealable **once the car is checked in**: before that there is nothing
+    to confirm, and a code read off a phone early could close a job that never happened.
+  - Revealing again **supersedes** the previous code rather than returning it, because only a
+    keyed digest is stored. This is also what rescues a customer from a lockout: three wrong
+    entries lock the credential, and a fresh reveal issues a clean one.
+  - The command fingerprint covers the **keyed HMAC** of the code. Six digits is a million
+    guesses, so an unkeyed digest in a readable table would be reversed instantly.
+- **Deliberately deferred — `outbox_events`.** Nothing consumes it: there is no notification
+  dispatcher in the MVP, so the table would only accumulate rows. The spec's rollback test
+  for a failing outbox insert is covered in substance by the audit insert, which runs inside
+  the same transaction. It belongs with whatever first needs to send a message.
+- **Test Strategy:** Two terminals completing one visit concurrently yield exactly one
+  accrual; a duplicate accrual is refused by the primary key, tested directly against the
+  database; payment above and below the quote both accrue the agreed figure; the lockout at
+  its boundaries and recovery by re-reveal; expired and superseded codes; cross-provider and
+  sister-branch refusals; replay of both a committed and a refused command.
 
 ### PR 6: Commission Statements, Reconciliation & Support Console
 

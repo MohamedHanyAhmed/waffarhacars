@@ -53,6 +53,7 @@ model User {
   providerStaffMembership     ProviderStaffMembership?  @relation("ProviderStaffIdentity")
   providerStaffCreated        ProviderStaffMembership[] @relation("ProviderStaffCreatedBy")
   checkInsPerformed           CheckInEvent[]            @relation("CheckInStaff")
+  completionsPerformed        CompletionRecord[]        @relation("CompletionStaff")
 
   @@unique([email])
   @@unique([phoneNumber])
@@ -465,10 +466,11 @@ model ProviderOrganization {
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  branches         ProviderBranch[]
-  offers           Offer[]
-  reservations     Reservation[]
-  staffMemberships ProviderStaffMembership[]
+  branches           ProviderBranch[]
+  offers             Offer[]
+  reservations       Reservation[]
+  staffMemberships   ProviderStaffMembership[]
+  commissionAccruals CommissionAccrual[]
 
   @@index([status, primaryCluster])
   @@index([createdByUserId])
@@ -872,10 +874,13 @@ model Reservation {
   cancelledByUserId  String?   @db.Uuid
   cancellationReason String?   @db.VarChar(1000)
 
-  snapshot      ReservationSnapshot?
-  checkInPasses DiscountCheckInPass[]
-  commands      ReservationCommand[]
-  checkInEvent  CheckInEvent?
+  snapshot              ReservationSnapshot?
+  checkInPasses         DiscountCheckInPass[]
+  commands              ReservationCommand[]
+  checkInEvent          CheckInEvent?
+  completionCredentials CompletionCredential[]
+  completionRecord      CompletionRecord?
+  commissionAccrual     CommissionAccrual?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1002,6 +1007,18 @@ enum ProviderStaffStatus {
   SUSPENDED
 }
 
+enum CompletionCredentialStatus {
+  ACTIVE
+  CONSUMED
+  SUPERSEDED
+}
+
+enum CommissionAccrualStatus {
+  ACCRUED
+  SETTLED
+  WRITTEN_OFF
+}
+
 enum CheckInMethod {
   SCANNED_TOKEN
   FALLBACK_CODE
@@ -1073,4 +1090,72 @@ model CheckInEvent {
 
   @@index([branchId, occurredAt])
   @@map("check_in_events")
+}
+
+model CompletionCredential {
+  // The customer's half of the mutual completion handshake.
+  //
+  // Revealing again supersedes the previous code rather than returning it, because only a
+  // keyed digest is kept and the plaintext cannot be recovered. The partial unique index
+  // below is what guarantees a reservation never has two live codes at once.
+  id             String                     @id @default(dbgenerated("pg_catalog.gen_random_uuid()")) @db.Uuid
+  reservationId  String                     @db.Uuid
+  reservation    Reservation                @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  codeHash       String                     @db.Char(64)
+  codeKeyVersion Int                        @default(1)
+  status         CompletionCredentialStatus @default(ACTIVE)
+  attemptCount   Int                        @default(0)
+  lockedAt       DateTime?
+  issuedAt       DateTime                   @default(now())
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  supersededAt   DateTime?
+
+  @@index([reservationId, status])
+  @@map("completion_credentials")
+}
+
+model CompletionRecord {
+  // What the workshop reported, immutable once written.
+  //
+  // `amountPaidMinor` is what the customer actually handed over, which may differ from the
+  // quoted price when extra work was agreed at the counter. It is recorded for
+  // reconciliation and deliberately does not drive the accrual: see CommissionAccrual.
+  reservationId          String      @id @db.Uuid
+  reservation            Reservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  providerOrganizationId String      @db.Uuid
+  branchId               String      @db.Uuid
+  completedByUserId      String      @db.Uuid
+  completedByUser        User        @relation("CompletionStaff", fields: [completedByUserId], references: [id], onDelete: Restrict)
+  currency               String      @db.Char(3)
+  amountPaidMinor        BigInt
+  completedAt            DateTime    @default(now())
+
+  @@index([providerOrganizationId, completedAt])
+  @@map("completion_records")
+}
+
+model CommissionAccrual {
+  // What the platform is owed. One per reservation, enforced by the primary key: a second
+  // accrual for the same job is impossible even if the transaction were to run twice.
+  //
+  // Every figure is copied from the reservation snapshot frozen at booking, not recomputed
+  // and not taken from the amount paid. The rate was agreed with the workshop for the job
+  // that was brokered; charging on extras sold at the counter would claim commission on
+  // work the platform did not broker, and deriving it from a provider-reported figure would
+  // let the payer choose the bill.
+  reservationId          String                  @id @db.Uuid
+  reservation            Reservation             @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  providerOrganizationId String                  @db.Uuid
+  providerOrganization   ProviderOrganization    @relation(fields: [providerOrganizationId], references: [id], onDelete: Restrict)
+  currency               String                  @db.Char(3)
+  basis                  OfferCommissionBasis
+  basisAmountMinor       BigInt
+  rateBps                Int
+  amountMinor            BigInt
+  status                 CommissionAccrualStatus @default(ACCRUED)
+  accruedAt              DateTime                @default(now())
+
+  @@index([providerOrganizationId, status, accruedAt])
+  @@map("commission_accruals")
 }

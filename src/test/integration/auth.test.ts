@@ -98,6 +98,7 @@ describe("Real PostgreSQL 17 Better Auth Database Session Integration Suite", ()
     process.env.PHONE_LOOKUP_HMAC_KEY = "test-lookup-key-at-least-32-characters-long-12345";
     process.env.STAFF_LOGIN_HMAC_KEY = "test-staff-login-key-at-least-32-characters-long-12345";
     process.env.PASS_HMAC_SECRET = "test-pass-secret-at-least-32-characters-long-12345";
+    process.env.PIN_HMAC_SECRET = "test-pin-secret-at-least-32-characters-long-12345";
     process.env.OTP_SMS_PROVIDER = "test";
 
     if (isDbReachable) {
