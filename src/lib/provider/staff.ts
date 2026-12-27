@@ -166,7 +166,12 @@ export async function provisionProviderStaff(
         role: input.role,
         createdByUserId: actor.userId,
         branchAssignments: {
-          create: branchIds.map((branchId) => ({ branchId, providerOrganizationId })),
+          // Only the branch is named here. `providerOrganizationId` is a relation scalar of
+          // this membership, so Prisma fills it from the parent and rejects it being passed
+          // again. That is what makes the composite key do its work: the branch foreign key
+          // becomes (branchId, this membership's provider), so a branch belonging to another
+          // workshop cannot be referenced at all.
+          create: branchIds.map((branchId) => ({ branchId })),
         },
       },
       select: {

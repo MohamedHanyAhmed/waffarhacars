@@ -43,6 +43,7 @@ export async function POST(
   } catch (err) {
     if (err instanceof AuthorizationError) return err.toResponse();
     if (err instanceof ProviderError) return err.toResponse();
+    reportUnexpected(err);
     return Response.json(
       { error: "INTERNAL_ERROR", message: "An unexpected error occurred." },
       { status: 500, headers: { "Cache-Control": "no-store" } }
@@ -64,9 +65,29 @@ export async function GET(
   } catch (err) {
     if (err instanceof AuthorizationError) return err.toResponse();
     if (err instanceof ProviderError) return err.toResponse();
+    reportUnexpected(err);
     return Response.json(
       { error: "INTERNAL_ERROR", message: "An unexpected error occurred." },
       { status: 500, headers: { "Cache-Control": "no-store" } }
     );
   }
+}
+
+/**
+ * A 500 that logs nothing costs a round trip through CI to diagnose, which is exactly what a
+ * malformed nested write cost this route once. The error class, Prisma's code and the
+ * PostgreSQL SQLSTATE cannot carry provider or customer data; the message is added only under
+ * the test profile, where the database holds nothing but seeded fixtures.
+ */
+function reportUnexpected(error: unknown): void {
+  const name = error instanceof Error ? error.constructor.name : typeof error;
+  const code = (error as { code?: unknown })?.code;
+  const sqlState = (error as { meta?: { code?: unknown } })?.meta?.code;
+  const parts = [`class=${name}`];
+  if (typeof code === "string") parts.push(`code=${code}`);
+  if (typeof sqlState === "string") parts.push(`sqlstate=${sqlState}`);
+  if (process.env.NODE_ENV === "test" && error instanceof Error) {
+    parts.push(`message=${error.message.replace(/\s+/g, " ")}`);
+  }
+  console.error(`[ProviderStaff] Unexpected failure. ${parts.join(" ")}`);
 }

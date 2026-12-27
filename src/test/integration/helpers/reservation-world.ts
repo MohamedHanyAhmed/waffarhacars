@@ -528,6 +528,9 @@ export async function provisionStaff(
   );
   const body = await response.json();
   if (response.status !== 201) {
+    // Returned, not thrown, because several tests provision deliberately-refused staff and
+    // assert the status themselves. Callers that need a usable employee must assert 201;
+    // `expectStaff` below does it for them.
     return { response, body, session: undefined, userId: undefined, membershipId: undefined };
   }
 
@@ -605,4 +608,26 @@ export async function closePassWindow(
         ? { validFrom: new Date(now + 60 * 60_000) }
         : { validFrom: new Date(now - 120 * 60_000), validUntil: new Date(now - 60 * 60_000) },
   });
+}
+
+/**
+ * Provisions an employee who must succeed, and says so loudly when they do not.
+ *
+ * Without this a failed provision returns no session, every later request answers 401, and a
+ * whole suite reports an authentication problem it does not have. The body is included in the
+ * message because the route's own error code is the only clue to why.
+ */
+export async function expectStaff(
+  ...args: Parameters<typeof provisionStaff>
+): Promise<Awaited<ReturnType<typeof provisionStaff>> & { session: string; userId: string }> {
+  const staff = await provisionStaff(...args);
+  if (staff.response.status !== 201 || !staff.session || !staff.userId) {
+    throw new Error(
+      `Provisioning staff failed with ${staff.response.status}: ${JSON.stringify(staff.body)}`
+    );
+  }
+  return staff as Awaited<ReturnType<typeof provisionStaff>> & {
+    session: string;
+    userId: string;
+  };
 }

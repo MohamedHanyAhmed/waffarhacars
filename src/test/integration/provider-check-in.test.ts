@@ -7,6 +7,7 @@ import { POST as cancelReservationRoute } from "@/app/api/v1/reservations/[reser
 import {
   book,
   closePassWindow,
+  expectStaff,
   fixture,
   identity,
   issuePass,
@@ -39,7 +40,7 @@ async function checkIn(session: string | undefined, body: CheckInBody) {
 /** A confirmed reservation with its pass window open and a staff member who may scan it. */
 async function arrival(options: Parameters<typeof fixture>[0] = {}) {
   const f = await fixture(options);
-  const staff = await provisionStaff(f);
+  const staff = await expectStaff(f);
   const booked = await book(f);
   expect(booked.response.status).toBe(201);
   const reservationId = booked.body.reservationId as string;
@@ -140,7 +141,7 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
         status: "ACTIVE",
       },
     });
-    const staff = await provisionStaff(f, { branchIds: [otherBranch.id] });
+    const staff = await expectStaff(f, { branchIds: [otherBranch.id] });
     const booked = await book(f);
     await openPassWindow(booked.body.reservationId);
 
@@ -169,7 +170,7 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
     // The spec's test 5.
     const f = await fixture();
     const other = await fixture();
-    const intruder = await provisionStaff(other);
+    const intruder = await expectStaff(other);
     const booked = await book(f);
     await openPassWindow(booked.body.reservationId);
 
@@ -193,7 +194,7 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
     // it is refused as a branch the caller is not assigned to.
     const f = await fixture();
     const other = await fixture();
-    const intruder = await provisionStaff(other);
+    const intruder = await expectStaff(other);
     const booked = await book(f);
     await openPassWindow(booked.body.reservationId);
 
@@ -288,7 +289,7 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
     const { f, staff, reservationId, payload } = await arrival();
 
     const reissued = await issuePass(f, reservationId);
-    expect(reissued.response.status).toBe(200);
+    expect(reissued.response.status).toBe(201);
     await openPassWindow(reservationId);
 
     const stale = await checkIn(staff.session, { passPayload: payload });
@@ -451,7 +452,7 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
     // Provisioning creates the identity unverified; until the employee proves they hold the
     // number, the session must not be usable even if one exists.
     const f = await fixture();
-    const staff = await provisionStaff(f, { signIn: false });
+    const staff = await expectStaff(f, { signIn: false });
     const booked = await book(f);
     await openPassWindow(booked.body.reservationId);
 
@@ -530,6 +531,26 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
 
       expect(again.status).toBe(409);
       expect((await again.json()).error).toBe("ALREADY_PROVIDER_STAFF");
+    });
+
+    it("cannot be given another provider's branch even by writing the row directly", async () => {
+      // The service refuses this as BRANCH_NOT_FOUND, so the test above never reaches the
+      // database. This one bypasses the service entirely to prove the claim the schema makes:
+      // both foreign keys are composite on (.., providerOrganizationId), so the pair
+      // (another provider's branch, this provider) matches no row in provider_branches.
+      const f = await fixture();
+      const other = await fixture();
+      const staff = await expectStaff(f);
+
+      await expect(
+        getPrisma().providerBranchAssignment.create({
+          data: {
+            membershipId: staff.membershipId,
+            providerOrganizationId: f.providerId,
+            branchId: other.branchId,
+          },
+        })
+      ).rejects.toThrow();
     });
 
     it("refuses a sales agent, who may read the directory but not change it", async () => {
