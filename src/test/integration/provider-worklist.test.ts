@@ -88,17 +88,21 @@ describe("The terminal worklist through real sessions and PostgreSQL", () => {
   it("leaves tomorrow's bookings off today's screen", async () => {
     // The complement of the window: a reception desk wants the cars it is about to see, and a
     // list that reaches days ahead stops being a worklist.
+    // One booking only: a customer's vehicle may hold a single live reservation, so asking
+    // for two here is refused by the booking rules rather than by anything this test is about.
+    // The positive half of the window is covered by the first test in this file.
     const f = await fixture();
     const staff = await expectStaff(f);
-    const soon = await book(f, { scheduledStartAt: startAt(2) });
     const later = await book(f, { scheduledStartAt: startAt(48) });
     expect(later.response.status).toBe(201);
 
     const { body } = await worklist(staff.session);
-    const ids = body.entries.map((e: { reservationId: string }) => e.reservationId);
 
-    expect(ids).toContain(soon.body.reservationId);
-    expect(ids).not.toContain(later.body.reservationId);
+    expect(
+      body.entries.some(
+        (e: { reservationId: string }) => e.reservationId === later.body.reservationId
+      )
+    ).toBe(false);
   });
 
   it("hides another provider's bookings", async () => {
