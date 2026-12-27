@@ -4,6 +4,8 @@ import {
   commissionBasisAmountMinor,
   commissionMinor,
   discountMinor,
+  formatMinorUnits,
+  parseMajorToMinor,
 } from "@/lib/money";
 
 describe("discountMinor", () => {
@@ -76,5 +78,57 @@ describe("commissionBasisAmountMinor", () => {
         customerPriceMinor: 96000n,
       })
     ).toBe(96000n);
+  });
+});
+
+describe("Money a person reads and types", () => {
+  it("renders piastres as pounds, keeping both decimal places", () => {
+    expect(formatMinorUnits("96000", "EGP", "en")).toBe("960.00 EGP");
+    expect(formatMinorUnits("9605", "EGP", "en")).toBe("96.05 EGP");
+    expect(formatMinorUnits("5", "EGP", "en")).toBe("0.05 EGP");
+    expect(formatMinorUnits("0", "EGP", "en")).toBe("0.00 EGP");
+  });
+
+  it("groups thousands, so a large bill is legible at a counter", () => {
+    expect(formatMinorUnits("123456789", "EGP", "en")).toBe("1,234,567.89 EGP");
+  });
+
+  it("uses Arabic separators when the screen is Arabic", () => {
+    expect(formatMinorUnits("123456789", "EGP", "ar")).toBe("1٬234٬567٫89 EGP");
+  });
+
+  it("stays exact where a float would not", () => {
+    // Ten billion pounds and one piastre. A Number cannot hold this, so the formatter must
+    // never route the value through one.
+    expect(formatMinorUnits("1000000000001", "EGP", "en")).toBe("10,000,000,000.01 EGP");
+  });
+
+  it("refuses minor units that are not an integer string", () => {
+    for (const bad of ["96.00", "", "abc", "1e3", " 100"]) {
+      expect(() => formatMinorUnits(bad, "EGP", "en")).toThrow(MoneyError);
+    }
+  });
+
+  it("parses a typed amount to integer piastres", () => {
+    expect(parseMajorToMinor("960.00")).toBe("96000");
+    expect(parseMajorToMinor("960")).toBe("96000");
+    expect(parseMajorToMinor("960.5")).toBe("96050");
+    expect(parseMajorToMinor("0.05")).toBe("5");
+    expect(parseMajorToMinor("0")).toBe("0");
+    expect(parseMajorToMinor(" 960.00 ")).toBe("96000");
+  });
+
+  it("refuses anything that is not a plain positive amount", () => {
+    // Each would otherwise become a wrong figure in a receivable rather than a visible error.
+    for (const bad of ["-5", "960.001", "1,000", "abc", "", ".5", "9.", "1e3", "٩٦٠"]) {
+      expect(parseMajorToMinor(bad)).toBeNull();
+    }
+  });
+
+  it("round-trips what it formats", () => {
+    for (const minor of ["0", "5", "96000", "123456789"]) {
+      const shown = formatMinorUnits(minor, "EGP", "en").replace(/[, ]|EGP/g, "");
+      expect(parseMajorToMinor(shown)).toBe(minor);
+    }
   });
 });

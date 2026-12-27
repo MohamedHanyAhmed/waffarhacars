@@ -77,3 +77,33 @@ export function commissionBasisAmountMinor(
     }
   }
 }
+
+/**
+ * Minor units to a figure a person reads, without ever constructing a float. The input is a
+ * decimal string because it arrives from a JSON body that carries BigInt values as strings;
+ * parsing it to a Number first is exactly the bug this avoids.
+ */
+export function formatMinorUnits(minor: string, currency: string, locale: "en" | "ar"): string {
+  if (!/^-?\d+$/.test(minor)) throw new MoneyError("Minor units must be an integer string.");
+  const negative = minor.startsWith("-");
+  const digits = (negative ? minor.slice(1) : minor).padStart(3, "0");
+  const whole = digits.slice(0, -2).replace(/^0+(?=\d)/, "");
+  const fraction = digits.slice(-2);
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, locale === "ar" ? "٬" : ",");
+  return `${negative ? "-" : ""}${grouped}${locale === "ar" ? "٫" : "."}${fraction} ${currency}`;
+}
+
+/**
+ * A figure typed by a person, in major units, to the integer minor units an API is given.
+ *
+ * Returns null for anything that is not a plain positive amount, so a caller must decide what
+ * to do rather than send a silently wrong number: this value is reconciled against cash a
+ * customer handed over.
+ */
+export function parseMajorToMinor(input: string): string | null {
+  const trimmed = input.trim();
+  if (!/^\d{1,16}(\.\d{1,2})?$/.test(trimmed)) return null;
+  const [whole, fraction = ""] = trimmed.split(".");
+  const minor = `${whole}${fraction.padEnd(2, "0")}`.replace(/^0+(?=\d)/, "");
+  return minor;
+}

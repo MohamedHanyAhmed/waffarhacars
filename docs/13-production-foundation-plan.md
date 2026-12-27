@@ -548,6 +548,51 @@ honestly rather than assumed.
   its boundaries and recovery by re-reveal; expired and superseded codes; cross-provider and
   sister-branch refusals; replay of both a committed and a refused command.
 
+#### PR 5C: Workshop reception terminal — **done**
+
+- **Business Outcome:** The workshop side becomes reachable by a person. Until this slice, PR
+  5A and 5B had working endpoints and no interface: `src/app/provider/check-in/page.tsx` was
+  still the demo mock it had been since the showcase baseline, so nothing an employee could
+  press reached the real API.
+- **Schema Changes:** None. This slice adds no tables and no secrets.
+- **API Contracts:** `GET /api/v1/provider/worklist` — the employee's branches and the cars
+  expected or present at them, in one call.
+- **Surface:** `/provider/terminal`, a client screen listing the worklist with the two actions
+  the endpoints already supported: check in by scanned pass or spoken code, and close a visit
+  by six-digit code plus the amount paid.
+- **Decisions of record:**
+  - **No new sign-in.** Provider staff authenticate through the same phone-OTP flow as
+    customers, because `providerStaffActor` requires only a verified phone session plus an
+    ACTIVE membership. The terminal links to `/auth/login?returnUrl=/provider/terminal`
+    rather than growing a second login, which would be a second thing to keep secure.
+  - **The worklist is scoped in the query, not in the caller.** Both the organization and the
+    assigned branch ids constrain the `where`, so a membership cannot read another provider's
+    bookings even if a branch id were guessed.
+  - **A CHECKED_IN car is listed whatever its scheduled time.** The car is physically on the
+    lot; one left overnight must still be completable in the morning. Scheduled arrivals use a
+    window relative to now rather than a calendar day, so the list does not change meaning
+    with the server's timezone.
+  - **The worklist says whether a code is waiting, never what it is.** An integration test
+    asserts the response body carries no code, hash, or anything derived from one.
+  - **Never cached, at any layer** (`no-store, private`): a terminal is a shared screen in a
+    public workshop, and one employee's worklist must not be served to the next person.
+  - **Money formatting and parsing moved into `src/lib/money.ts`** as `formatMinorUnits` and
+    `parseMajorToMinor`, tested there. They were the riskiest lines in the component: the
+    amount paid is reconciled against cash, and a figure that does not parse is now refused
+    with a visible message rather than sent as a guess.
+  - The API answers in English; the terminal translates known outcomes by their stable error
+    code and falls back to the server's prose for codes it has not been taught. A workshop in
+    Cairo reads Arabic, and showing nothing would be worse than showing English.
+- **Deliberately left alone:** the demo pages at `/provider/check-in` and `/provider/complete`.
+  The showcase E2E suite drives them in both viewports, so removing them would delete working
+  coverage of the demo narrative. The real terminal lives alongside them at its own path.
+- **Test Strategy:** Integration tests against real PostgreSQL for the worklist's scoping,
+  the overnight-car case, and the no-code-leakage guarantee; a mocked-API Playwright contract
+  suite for the screen itself, including that 960.00 on screen leaves as 96000 piastres, that
+  a malformed code never reaches the API, and that a lockout is explained in words a
+  receptionist can act on. Registering the spec in `playwright.config.ts` was required — its
+  `testMatch` is an allowlist, so an unregistered spec is silently never run.
+
 ### PR 6: Commission Statements, Reconciliation & Support Console
 
 - **Business Outcome:** Periodic merchant statement batch generation, commission collection tracking, customer dispute workflows, and verified reviews.
