@@ -157,6 +157,9 @@ describe("Missed arrivals through real sessions, routes, and PostgreSQL", () => 
       outcome: "CONFIRMED_NO_SHOW",
     });
 
+    // Either refusal code is fine here and the breadth is deliberate: what this test defends
+    // is that the workshop cannot reach the decision at all, not which number says so. The
+    // customer tests below pin the codes, because there the distinction is the point.
     expect([401, 403]).toContain(response.status);
     expect(
       (await getPrisma().reservation.findUniqueOrThrow({ where: { id: reservationId } })).status
@@ -317,14 +320,25 @@ describe("Missed arrivals through real sessions, routes, and PostgreSQL", () => 
     expect(new Date(entry.eligibleAt).getTime()).toBeGreaterThan(Date.now());
   });
 
-  it("refuses the queue and the decision to a customer and an anonymous caller", async () => {
+  it("refuses the queue and the decision to a customer, who is known but unprivileged", async () => {
+    // 403, not 401: the platform's session policy distinguishes "we do not know you" from "we
+    // know you and you may not do this", and a signed-in customer is the second. Asserted
+    // exactly rather than loosely, because the difference is the authorization model.
     const { f, reservationId } = await late();
 
-    for (const session of [f.customer.session, undefined]) {
-      expect((await queue(session)).response.status).toBe(401);
-      const { response } = await resolve(session, reservationId, { outcome: "DISMISSED" });
-      expect([401, 403]).toContain(response.status);
-    }
+    expect((await queue(f.customer.session)).response.status).toBe(403);
+    expect(
+      (await resolve(f.customer.session, reservationId, { outcome: "DISMISSED" })).response.status
+    ).toBe(403);
+  });
+
+  it("refuses the queue and the decision to an anonymous caller", async () => {
+    const { reservationId } = await late();
+
+    expect((await queue(undefined)).response.status).toBe(401);
+    expect(
+      (await resolve(undefined, reservationId, { outcome: "DISMISSED" })).response.status
+    ).toBe(401);
   });
 
   it("stops offering the report once one has been filed", async () => {
