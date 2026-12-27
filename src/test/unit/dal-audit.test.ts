@@ -15,6 +15,7 @@ describe("DAL Security Audit Unit Tests", () => {
     process.env.APP_RUNTIME_PROFILE = "showcase";
     process.env.APP_DATA_BACKEND = "demo";
     process.env.STAFF_LOGIN_HMAC_KEY = "test-audit-hmac-key-at-least-32-characters-long-12345";
+    process.env.PASS_HMAC_SECRET = "test-pass-secret-at-least-32-characters-long-12345";
   });
 
   describe("Event Types Allowlist", () => {

@@ -13,6 +13,8 @@ const VALID_PROD_PEPPER = "prod-pepper-secret-at-least-32-chars-random-string-54
 const VALID_PROD_ALIAS = "prod-alias-key-at-least-32-chars-random-string-54321";
 const VALID_PROD_LOOKUP = "prod-lookup-key-at-least-32-chars-random-string-54321";
 const VALID_PROD_STAFF_LOGIN = "prod-staff-login-key-at-least-32-chars-random-string-54321";
+const VALID_PASS_SECRET = "dev-pass-secret-at-least-32-chars-long-with-entropy-12345";
+const VALID_PROD_PASS = "prod-pass-secret-at-least-32-chars-random-string-54321";
 
 describe("Server Auth Environment Validation", () => {
   it("succeeds in showcase demo mode without auth variables", () => {
@@ -56,6 +58,7 @@ describe("Server Auth Environment Validation", () => {
       PHONE_ALIAS_HMAC_KEY: VALID_ALIAS_KEY,
       PHONE_LOOKUP_HMAC_KEY: VALID_LOOKUP_KEY,
       STAFF_LOGIN_HMAC_KEY: VALID_STAFF_LOGIN_KEY,
+      PASS_HMAC_SECRET: VALID_PASS_SECRET,
       OTP_SMS_PROVIDER: "test",
     });
     expect(env.BETTER_AUTH_URL).toBe("http://localhost:3000");
@@ -78,6 +81,7 @@ describe("Server Auth Environment Validation", () => {
         PHONE_ALIAS_HMAC_KEY: VALID_PROD_ALIAS,
         PHONE_LOOKUP_HMAC_KEY: VALID_PROD_LOOKUP,
         STAFF_LOGIN_HMAC_KEY: VALID_PROD_STAFF_LOGIN,
+        PASS_HMAC_SECRET: VALID_PROD_PASS,
         // Required in production, and checked before the SMS gate.
         TRUSTED_PROXY_HOPS: "1",
       })
@@ -99,6 +103,7 @@ describe("Server Auth Environment Validation", () => {
           PHONE_ALIAS_HMAC_KEY: VALID_PROD_ALIAS,
           PHONE_LOOKUP_HMAC_KEY: VALID_PROD_LOOKUP,
           STAFF_LOGIN_HMAC_KEY: VALID_PROD_STAFF_LOGIN,
+          PASS_HMAC_SECRET: VALID_PROD_PASS,
           OTP_SMS_PROVIDER: provider,
           // Required in production, and checked before the SMS gate.
           TRUSTED_PROXY_HOPS: "1",
@@ -120,6 +125,7 @@ describe("Server Auth Environment Validation", () => {
         PHONE_ALIAS_HMAC_KEY: VALID_ALIAS_KEY,
         PHONE_LOOKUP_HMAC_KEY: VALID_LOOKUP_KEY,
         STAFF_LOGIN_HMAC_KEY: VALID_STAFF_LOGIN_KEY,
+        PASS_HMAC_SECRET: VALID_PASS_SECRET,
       })
     ).toThrow("Configuration error: OTP_PEPPER_SECRET is required when using postgres backend.");
   });
@@ -135,6 +141,7 @@ describe("Server Auth Environment Validation", () => {
         OTP_PEPPER_SECRET: VALID_PEPPER_SECRET,
         PHONE_LOOKUP_HMAC_KEY: VALID_LOOKUP_KEY,
         STAFF_LOGIN_HMAC_KEY: VALID_STAFF_LOGIN_KEY,
+        PASS_HMAC_SECRET: VALID_PASS_SECRET,
       })
     ).toThrow("Configuration error: PHONE_ALIAS_HMAC_KEY is required when using postgres backend.");
   });
@@ -150,6 +157,7 @@ describe("Server Auth Environment Validation", () => {
         OTP_PEPPER_SECRET: VALID_PEPPER_SECRET,
         PHONE_ALIAS_HMAC_KEY: VALID_ALIAS_KEY,
         STAFF_LOGIN_HMAC_KEY: VALID_STAFF_LOGIN_KEY,
+        PASS_HMAC_SECRET: VALID_PASS_SECRET,
       })
     ).toThrow(
       "Configuration error: PHONE_LOOKUP_HMAC_KEY is required when using postgres backend."
@@ -171,6 +179,65 @@ describe("Server Auth Environment Validation", () => {
     ).toThrow("Configuration error: STAFF_LOGIN_HMAC_KEY is required when using postgres backend.");
   });
 
+  it("fails when PASS_HMAC_SECRET is missing under postgres backend", () => {
+    // Without it no check-in pass can be issued, so a reservation would confirm with no
+    // way for the customer to prove arrival.
+    expect(() =>
+      validateServerEnv({
+        APP_RUNTIME_PROFILE: "showcase",
+        APP_DATA_BACKEND: "postgres",
+        DATABASE_URL: VALID_POSTGRES_URL,
+        BETTER_AUTH_SECRET: VALID_DEV_SECRET,
+        BETTER_AUTH_URL: "http://localhost:3000",
+        OTP_PEPPER_SECRET: VALID_PEPPER_SECRET,
+        PHONE_ALIAS_HMAC_KEY: VALID_ALIAS_KEY,
+        PHONE_LOOKUP_HMAC_KEY: VALID_LOOKUP_KEY,
+        STAFF_LOGIN_HMAC_KEY: VALID_STAFF_LOGIN_KEY,
+      })
+    ).toThrow("Configuration error: PASS_HMAC_SECRET is required when using postgres backend.");
+  });
+
+  it("fails when PASS_HMAC_SECRET duplicates another secret", () => {
+    // Sharing a key across domains would let a digest from one context be replayed in
+    // another; the pass secret must stand alone like the rest.
+    expect(() =>
+      validateServerEnv({
+        APP_RUNTIME_PROFILE: "showcase",
+        APP_DATA_BACKEND: "postgres",
+        DATABASE_URL: VALID_POSTGRES_URL,
+        BETTER_AUTH_SECRET: VALID_DEV_SECRET,
+        BETTER_AUTH_URL: "http://localhost:3000",
+        OTP_PEPPER_SECRET: VALID_PEPPER_SECRET,
+        PHONE_ALIAS_HMAC_KEY: VALID_ALIAS_KEY,
+        PHONE_LOOKUP_HMAC_KEY: VALID_LOOKUP_KEY,
+        STAFF_LOGIN_HMAC_KEY: VALID_STAFF_LOGIN_KEY,
+        PASS_HMAC_SECRET: VALID_PEPPER_SECRET,
+      })
+    ).toThrow(
+      "Configuration error: BETTER_AUTH_SECRET, OTP_PEPPER_SECRET, PHONE_ALIAS_HMAC_KEY, PHONE_LOOKUP_HMAC_KEY, STAFF_LOGIN_HMAC_KEY, and PASS_HMAC_SECRET must all be mutually distinct."
+    );
+  });
+
+  it("holds PASS_HMAC_SECRET to the same strength rules as every other key", () => {
+    const base = {
+      APP_RUNTIME_PROFILE: "showcase" as const,
+      APP_DATA_BACKEND: "postgres" as const,
+      DATABASE_URL: VALID_POSTGRES_URL,
+      BETTER_AUTH_SECRET: VALID_DEV_SECRET,
+      BETTER_AUTH_URL: "http://localhost:3000",
+      OTP_PEPPER_SECRET: VALID_PEPPER_SECRET,
+      PHONE_ALIAS_HMAC_KEY: VALID_ALIAS_KEY,
+      PHONE_LOOKUP_HMAC_KEY: VALID_LOOKUP_KEY,
+      STAFF_LOGIN_HMAC_KEY: VALID_STAFF_LOGIN_KEY,
+    };
+    expect(() => validateServerEnv({ ...base, PASS_HMAC_SECRET: "too-short" })).toThrow(
+      "Configuration error: PASS_HMAC_SECRET must be at least 32 characters."
+    );
+    expect(() =>
+      validateServerEnv({ ...base, PASS_HMAC_SECRET: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" })
+    ).toThrow("Configuration error: PASS_HMAC_SECRET must have sufficient entropy.");
+  });
+
   it("fails when secrets are not mutually distinct under postgres backend", () => {
     expect(() =>
       validateServerEnv({
@@ -183,9 +250,10 @@ describe("Server Auth Environment Validation", () => {
         PHONE_ALIAS_HMAC_KEY: VALID_ALIAS_KEY,
         PHONE_LOOKUP_HMAC_KEY: VALID_LOOKUP_KEY,
         STAFF_LOGIN_HMAC_KEY: VALID_STAFF_LOGIN_KEY,
+        PASS_HMAC_SECRET: VALID_PASS_SECRET,
       })
     ).toThrow(
-      "Configuration error: BETTER_AUTH_SECRET, OTP_PEPPER_SECRET, PHONE_ALIAS_HMAC_KEY, PHONE_LOOKUP_HMAC_KEY, and STAFF_LOGIN_HMAC_KEY must all be mutually distinct."
+      "Configuration error: BETTER_AUTH_SECRET, OTP_PEPPER_SECRET, PHONE_ALIAS_HMAC_KEY, PHONE_LOOKUP_HMAC_KEY, STAFF_LOGIN_HMAC_KEY, and PASS_HMAC_SECRET must all be mutually distinct."
     );
   });
 
@@ -201,9 +269,10 @@ describe("Server Auth Environment Validation", () => {
         PHONE_ALIAS_HMAC_KEY: VALID_ALIAS_KEY,
         PHONE_LOOKUP_HMAC_KEY: VALID_LOOKUP_KEY,
         STAFF_LOGIN_HMAC_KEY: VALID_DEV_SECRET, // Duplicate
+        PASS_HMAC_SECRET: VALID_PASS_SECRET,
       })
     ).toThrow(
-      "Configuration error: BETTER_AUTH_SECRET, OTP_PEPPER_SECRET, PHONE_ALIAS_HMAC_KEY, PHONE_LOOKUP_HMAC_KEY, and STAFF_LOGIN_HMAC_KEY must all be mutually distinct."
+      "Configuration error: BETTER_AUTH_SECRET, OTP_PEPPER_SECRET, PHONE_ALIAS_HMAC_KEY, PHONE_LOOKUP_HMAC_KEY, STAFF_LOGIN_HMAC_KEY, and PASS_HMAC_SECRET must all be mutually distinct."
     );
   });
 
@@ -387,6 +456,7 @@ describe("Server Auth Environment Validation", () => {
       PHONE_ALIAS_HMAC_KEY: VALID_ALIAS_KEY,
       PHONE_LOOKUP_HMAC_KEY: VALID_LOOKUP_KEY,
       STAFF_LOGIN_HMAC_KEY: VALID_STAFF_LOGIN_KEY,
+      PASS_HMAC_SECRET: VALID_PASS_SECRET,
       AUTH_TRUSTED_ORIGINS: "http://127.0.0.1:3000, https://admin.waffarhacars.local",
     });
     expect(env.AUTH_TRUSTED_ORIGINS).toEqual([
@@ -665,6 +735,7 @@ describe("Server Auth Environment Validation", () => {
       PHONE_ALIAS_HMAC_KEY: VALID_PROD_ALIAS,
       PHONE_LOOKUP_HMAC_KEY: VALID_PROD_LOOKUP,
       STAFF_LOGIN_HMAC_KEY: VALID_PROD_STAFF_LOGIN,
+      PASS_HMAC_SECRET: VALID_PROD_PASS,
     };
 
     it("rejects production with zero trusted proxy hops", () => {
