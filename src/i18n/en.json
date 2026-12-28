@@ -434,7 +434,27 @@
     "tablePrice": "Center Price",
     "tableCommission": "Commission (10%)",
     "tableStatus": "Billing Status",
-    "tableDate": "Date & Time"
+    "tableDate": "Date & Time",
+    "noShow": {
+      "title": "Missed arrivals",
+      "pageSubtitle": "Workshops report customers who did not turn up. Operations decides, once the customer's grace period has passed.",
+      "subtitle": "Reported missed arrivals awaiting a decision.",
+      "empty": "No missed arrivals are waiting for a decision.",
+      "loadFailed": "Could not load the queue.",
+      "actionFailed": "That decision could not be recorded. The list has been refreshed.",
+      "forbiddenTitle": "You do not have access to this queue",
+      "forbiddenBody": "Only operations supervisors can decide a missed arrival. This keeps the decision away from anyone with a stake in the outcome.",
+      "windowLabel": "Appointment:",
+      "reportedLabel": "Reported:",
+      "eligible": "Ready to decide",
+      "graceUntil": "Grace period until",
+      "markCta": "Confirm no-show",
+      "dismissCta": "Dismiss report",
+      "confirmExplainer": "This ends the booking and revokes the customer's discount pass. It cannot be undone.",
+      "confirmYes": "Yes, confirm no-show",
+      "confirmedNotice": "Recorded as a no-show.",
+      "dismissedNotice": "Report dismissed. The booking is unchanged and the customer's pass still works."
+    }
   },
   "drawer": {
     "title": "Demo Scenarios & Navigator",

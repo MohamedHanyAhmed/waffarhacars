@@ -690,6 +690,34 @@ honestly rather than assumed.
   the booking alive, double resolution, a decision with no report, the queue's `eligibleAt`,
   the button disappearing once filed, and command replay; plus 2 terminal UI tests.
 
+#### PR 5F: Operations missed-arrival queue — **done**
+
+- **Business Outcome:** PR 5E shipped the operations endpoint without a screen, so the only
+  person who could finalise a no-show was someone able to issue an HTTP request by hand. The
+  separation of duties was real in the code and unusable in practice. This is the screen.
+- **Surfaces:** `/staff/ops/no-shows`, behind the existing ops navigation and the
+  `reservation:read` permission.
+- **Decisions of record:**
+  - **403 is not 401.** A signed-in colleague without `reservation:read` is told why, on the
+    page, rather than redirected to a login they are already past. The message says the
+    restriction is deliberate, because an access control that looks like a bug gets reported
+    as one.
+  - **The confirm action is gated on the server's own `eligibleNow`**, and when it is false the
+    screen shows when the grace period ends. A disabled button with no explanation reads as
+    broken; the deadline turns it into a wait.
+  - **Dismissal has no grace gate**, matching the transaction: clearing a mistaken report
+    should never make a customer wait out an hour that exists to protect them.
+  - **Confirming asks twice** and states both consequences — the booking ends, the pass is
+    revoked — before the second press, not after.
+  - **`expectedVersion` travels from the row the operator looked at**, so a decision made
+    against a stale list is refused rather than applied to a changed booking. On refusal the
+    list reloads, because showing the error alone would invite the same failed press.
+  - **A failed load never renders as an empty queue.** "Nobody missed an appointment" is the
+    most misleading thing this screen could say, so the two states are distinct.
+- **Test Strategy:** 9 UI tests across both viewports (18 runs), covering the listing, the
+  403 path, the grace gate, the confirmation copy, the version travelling with the decision,
+  dismissal, refusal-and-reload, the empty queue, and a failed load.
+
 ### PR 6: Commission Statements, Reconciliation & Support Console
 
 - **Business Outcome:** Periodic merchant statement batch generation, commission collection tracking, customer dispute workflows, and verified reviews.

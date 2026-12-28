@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useI18n } from "@/context/I18nContext";
 import { LocaleToggle } from "@/components/common/LocaleToggle";
 import {
+  AlertTriangle,
   ShieldCheck,
   Building2,
   PlusCircle,
@@ -187,6 +188,20 @@ export function StaffNavHeader() {
               >
                 <Inbox className="w-4 h-4 text-amber-400" />
                 <span>{t("onboarding.nav.opsQueue")}</span>
+              </Link>
+            )}
+
+            {isOps && (
+              <Link
+                href="/staff/ops/no-shows"
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
+                  pathname === "/staff/ops/no-shows"
+                    ? "bg-slate-800 text-white font-bold"
+                    : "hover:bg-slate-800/60 hover:text-white"
+                }`}
+              >
+                <AlertTriangle className="w-4 h-4 text-amber-400" />
+                <span>{t("ops.noShow.title")}</span>
               </Link>
             )}
           </nav>
