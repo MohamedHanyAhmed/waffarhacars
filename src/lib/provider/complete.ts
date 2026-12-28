@@ -2,8 +2,8 @@ import "server-only";
 import { z } from "zod";
 import type { ReservationStatus } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/db";
+import { createAccrualFromSnapshot } from "@/lib/reservation/accrual";
 import { logAuditEvent } from "@/lib/dal";
-import { commissionBasisAmountMinor, commissionMinor } from "@/lib/money";
 import {
   MAX_COMPLETION_ATTEMPTS,
   fingerprintCompletionCode,
@@ -252,35 +252,18 @@ export async function completeReservation(
       }
 
       // The commercial terms were frozen at booking. Read them rather than recompute from
-      // today's offer, which may since have been republished at a different price.
-      const snapshot = await tx.reservationSnapshot.findUniqueOrThrow({
-        where: { reservationId: reservation.id },
-        select: {
-          currency: true,
-          normalPriceMinor: true,
-          customerPriceMinor: true,
-          commissionBasis: true,
-          commissionRateBps: true,
-          commissionAmountMinor: true,
-        },
-      });
-
-      // Recomputed from the frozen figures and checked against the frozen result, rather
-      // than copied blindly: if the two ever disagree, the snapshot was written by a
-      // different rule than the one in force, and that must stop the transaction rather
-      // than quietly post whichever number happened to be stored.
-      const basisAmountMinor = commissionBasisAmountMinor(snapshot.commissionBasis, {
-        normalPriceMinor: snapshot.normalPriceMinor,
-        customerPriceMinor: snapshot.customerPriceMinor,
-      });
-      const amountMinor = commissionMinor(basisAmountMinor, snapshot.commissionRateBps);
-      if (amountMinor !== snapshot.commissionAmountMinor) {
-        throw new CompletionError(
-          409,
-          "COMMISSION_SNAPSHOT_MISMATCH",
-          "The frozen commission does not match the agreed terms."
-        );
-      }
+      // Accrued first, as before: a snapshot mismatch must stop the transaction rather than
+      // leave a COMPLETED reservation with no receivable behind it.
+      const { currency, amountMinor } = await createAccrualFromSnapshot(
+        tx,
+        reservation,
+        () =>
+          new CompletionError(
+            409,
+            "COMMISSION_SNAPSHOT_MISMATCH",
+            "The frozen commission does not match the agreed terms."
+          )
+      );
 
       const updated = await tx.reservation.update({
         where: { id: reservation.id },
@@ -301,24 +284,9 @@ export async function completeReservation(
           providerOrganizationId: reservation.providerOrganizationId,
           branchId: reservation.branchId,
           completedByUserId: actor.userId,
-          currency: snapshot.currency,
+          currency,
           amountPaidMinor: input.amountPaidMinor,
           completedAt: now,
-        },
-      });
-      // Accrued on the frozen basis, never on `amountPaidMinor`. The rate was agreed for
-      // the job the platform brokered: charging on extras sold at the counter would claim
-      // commission on work it did not introduce, and deriving the bill from a figure the
-      // payer reports would let the payer choose what it owes.
-      await tx.commissionAccrual.create({
-        data: {
-          reservationId: reservation.id,
-          providerOrganizationId: reservation.providerOrganizationId,
-          currency: snapshot.currency,
-          basis: snapshot.commissionBasis,
-          basisAmountMinor,
-          rateBps: snapshot.commissionRateBps,
-          amountMinor,
         },
       });
       await logAuditEvent(
@@ -332,7 +300,7 @@ export async function completeReservation(
             reservationId: reservation.id,
             branchId: reservation.branchId,
             commissionAmountMinor: amountMinor.toString(),
-            currency: snapshot.currency,
+            currency,
           },
         },
         tx
@@ -356,7 +324,7 @@ export async function completeReservation(
         command: receipt(row),
         reservationId: reservation.id,
         status: updated.status,
-        commission: { amountMinor: amountMinor.toString(), currency: snapshot.currency },
+        commission: { amountMinor: amountMinor.toString(), currency },
       };
     },
     { timeout: 15_000 }
