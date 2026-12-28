@@ -718,6 +718,64 @@ honestly rather than assumed.
   403 path, the grace gate, the confirmation copy, the version travelling with the decision,
   dismissal, refusal-and-reload, the empty queue, and a failed load.
 
+#### PR 6A: Disputes and the compensating ledger — **done**
+
+- **Business Outcome:** A visit that goes wrong can now be formally contested. Either party
+  files an account of it; an operations supervisor opens the case and decides it; the financial
+  consequence of that decision is recorded without any receivable being deleted or altered.
+- **Schema Changes:** `dispute_complaints`, `dispute_cases`, `commission_adjustments`, plus the
+  permissions `dispute:read` and `dispute:resolve`. **No `ReservationStatus` migration** — the
+  enum has declared the dispute states since PR 1.
+- **API Contracts:** `POST /api/v1/reservations/:id/complaints`,
+  `POST /api/v1/provider/complaints`, `GET /api/v1/staff/disputes`,
+  `POST /api/v1/staff/reservations/:id/dispute`, and `.../dispute/resolve`.
+- **Neither party may open a dispute, and that is the feature.** Both the customer and the
+  workshop have money riding on the answer, so both may only _file_; operations opens and
+  decides. The same reasoning kept `no_show` out of the workshop's hands in PR 5E, and the same
+  test proves it here: the provider session is refused by both operations endpoints outright.
+- **Decisions of record:**
+  - **Both accounts are kept.** `dispute_complaints` is unique on
+    `(reservationId, raisedByUserId)`, not on `reservationId`: the customer and the workshop may
+    each file once. Folding them into one row would discard whichever arrived second — the
+    account most likely to contradict the first.
+  - **Operations cannot open a dispute nobody raised.** At least one `PENDING` complaint is
+    required, or the console would be a way to move a booking with no account of what went
+    wrong behind it.
+  - **`RESOLVED_COMPLETED` accrues commission through the same function as `COMPLETED`.** The
+    accrual writer was extracted to `src/lib/reservation/accrual.ts` first, because two places
+    computing one bill is how a platform charges two different numbers for one job. Its
+    completion record carries `amountPaidMinor = 0`: operations confirmed the service, nobody
+    reported a figure, and inventing one would put a number nobody stated into the money tables.
+  - **`RESOLVED_CANCELLED` charges nothing.** Nothing was owed, so nothing is reversed.
+  - **A reversal is appended, never applied.** Where an accrual does exist, it is left exactly
+    as it stands and a `REVERSAL` adjustment is written beside it. Amounts are stored positive
+    with `kind` carrying the direction: a signed column invites a `SUM` that nets credits
+    against debits and reports a plausible wrong number.
+  - **Both outcomes close out the live credentials.** The completion code becomes `SUPERSEDED`,
+    not `CONSUMED` — nobody entered it, and `CONSUMED` would put a mutual confirmation on record
+    that never happened.
+  - **`IMPLEMENTED_STATUSES` now covers every reachable state.** `DRAFT` and `EXPIRED` stay out
+    deliberately: no transaction writes either, because the slot-hold step was never built and a
+    reservation is born `CONFIRMED`.
+- **The spec contradicts itself here, and the contradiction is resolved above.** Section 5's
+  state machine allows `checked_in --> disputed` only, and `completed` is terminal — so a
+  dispute precedes any accrual. But the same section's Outcome B describes reversing a
+  receivable that, on that reading, cannot exist yet. The reversal path is built and tested
+  anyway, by creating the accrual by hand in a test, because the invariant has to hold on the
+  day the flow allows it and that is too late to find out.
+- **The gap left open, which is the owner's to close.** The complaint that happens most — the
+  customer drives away and the fault shows up next morning — has no path at all, because
+  `COMPLETED` is terminal. Allowing `COMPLETED --> DISPUTED` is one line in `RESERVATION_FLOW`
+  and would make the reversal path reachable, but it also means commission already billed can
+  be clawed back. That is a commercial promise to workshops, not a technical choice.
+- **Test Strategy:** 11 unit tests on the pure eligibility rules, one of which _derives_ the
+  complainable states from `RESERVATION_FLOW` rather than restating them, so widening the
+  lifecycle forces a decision here too; 18 integration tests against real PostgreSQL covering
+  both parties complaining, the refusals, the workshop being refused both operations endpoints,
+  opening without a complaint, both outcomes and their exact ledger consequences, the
+  append-only reversal, double resolution, stale versions, replay, and the queue moving a
+  complaint from one list to the other.
+
 ### PR 6: Commission Statements, Reconciliation & Support Console
 
 - **Business Outcome:** Periodic merchant statement batch generation, commission collection tracking, customer dispute workflows, and verified reviews.

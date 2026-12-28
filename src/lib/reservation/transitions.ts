@@ -24,14 +24,18 @@ export const RESERVATION_FLOW: Readonly<Record<ReservationStatus, readonly Reser
 } as const;
 
 /**
- * States the implemented transactions can actually produce. Disputes arrive with PR 6; until
- * that transaction exists, nothing may write those states.
+ * States the implemented transactions can actually produce.
  *
- * CHECKED_IN joined with the workshop check-in transaction in PR 5A, COMPLETED with the
- * completion transaction in PR 5B, and NO_SHOW with the two-step arrival-failure flow in
- * PR 5E. Widening this list is deliberate: it is the guard that
- * stops a slice writing a state whose consequences nothing yet handles. COMPLETED earned its
- * place by arriving with the commission accrual that must exist whenever it is written.
+ * As of PR 6A this covers every state the flow can reach. Each joined the list only alongside
+ * the transaction that handles its consequences: CHECKED_IN with workshop check-in (5A),
+ * COMPLETED with the commission accrual that must exist whenever it is written (5B), NO_SHOW
+ * with the two-step arrival-failure flow (5E), and the three dispute states with the case that
+ * records who decided and the ledger entry the decision implies (6A).
+ *
+ * DRAFT and EXPIRED stay out, and that is not an oversight: no transaction writes either.
+ * The slot-hold step that would produce them has never been built, so a reservation is created
+ * CONFIRMED. If that step ever arrives, it widens this list alongside the expiry sweep that
+ * gives DRAFT somewhere to go -- a draft nothing can expire is a slot held for ever.
  */
 export const IMPLEMENTED_STATUSES: readonly ReservationStatus[] = [
   "CONFIRMED",
@@ -39,6 +43,9 @@ export const IMPLEMENTED_STATUSES: readonly ReservationStatus[] = [
   "CHECKED_IN",
   "COMPLETED",
   "NO_SHOW",
+  "DISPUTED",
+  "RESOLVED_COMPLETED",
+  "RESOLVED_CANCELLED",
 ];
 
 export function isTerminal(status: ReservationStatus): boolean {

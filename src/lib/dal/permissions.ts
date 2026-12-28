@@ -74,6 +74,11 @@ export const STAFF_PERMISSIONS = [
   "reservation:read",
   "reservation:resolve",
 
+  // Disputes. Finance deliberately holds neither: the party that bills must not be the party
+  // that decides whether the bill is owed.
+  "dispute:read",
+  "dispute:resolve",
+
   // Finance & Settlement
   "payout:view",
   "payout:export",
@@ -134,6 +139,8 @@ export const ROLE_PERMISSIONS_CATALOG: Record<StaffRole, ReadonlySet<StaffPermis
     "provider_staff:manage",
     "reservation:read",
     "reservation:resolve",
+    "dispute:read",
+    "dispute:resolve",
   ]),
   FINANCE_OFFICER: new Set<StaffPermission>([
     "staff:read",

@@ -55,6 +55,11 @@ model User {
   checkInsPerformed           CheckInEvent[]            @relation("CheckInStaff")
   completionsPerformed        CompletionRecord[]        @relation("CompletionStaff")
   arrivalFailuresReported     ArrivalFailureReport[]    @relation("ArrivalFailureReporter")
+  disputeComplaintsRaised     DisputeComplaint[]        @relation("DisputeComplainant")
+  disputeComplaintsReviewed   DisputeComplaint[]        @relation("DisputeComplaintReviewer")
+  disputesOpened              DisputeCase[]             @relation("DisputeOpener")
+  disputesResolved            DisputeCase[]             @relation("DisputeResolver")
+  commissionAdjustments       CommissionAdjustment[]    @relation("CommissionAdjustmentAuthor")
   arrivalFailuresResolved     ArrivalFailureReport[]    @relation("ArrivalFailureResolver")
 
   @@unique([email])
@@ -836,6 +841,105 @@ enum ReservationStatus {
   RESOLVED_CANCELLED
 }
 
+enum DisputeRaisedBy {
+  CUSTOMER
+  PROVIDER_STAFF
+}
+
+enum DisputeCategory {
+  SERVICE_NOT_PERFORMED
+  QUALITY
+  OVERCHARGE
+  VEHICLE_DAMAGE
+  OTHER
+}
+
+enum DisputeComplaintStatus {
+  PENDING
+  OPENED
+  DISMISSED
+}
+
+enum DisputeOutcome {
+  RESOLVED_COMPLETED
+  RESOLVED_CANCELLED
+}
+
+enum CommissionAdjustmentKind {
+  REVERSAL
+  WRITE_OFF
+}
+
+model DisputeComplaint {
+  // What one side says went wrong, recorded before operations has looked at it.
+  //
+  // Deliberately not unique on reservationId: the customer and the workshop may both complain
+  // about the same visit, and folding those into one row would silently discard one side's
+  // account of it. One voice each instead.
+  id               String                 @id @default(uuid()) @db.Uuid
+  reservationId    String                 @db.Uuid
+  reservation      Reservation            @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  raisedByUserId   String                 @db.Uuid
+  raisedByUser     User                   @relation("DisputeComplainant", fields: [raisedByUserId], references: [id], onDelete: Restrict)
+  raisedBy         DisputeRaisedBy
+  category         DisputeCategory
+  description      String                 @db.VarChar(2000)
+  status           DisputeComplaintStatus @default(PENDING)
+  filedAt          DateTime               @default(now())
+  reviewedAt       DateTime?
+  reviewedByUserId String?                @db.Uuid
+  reviewedByUser   User?                  @relation("DisputeComplaintReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([reservationId, raisedByUserId])
+  @@index([status, filedAt])
+  @@map("dispute_complaints")
+}
+
+model DisputeCase {
+  // The formal dispute operations opened, and its decision.
+  //
+  // One per reservation: a second dispute over one visit would be the same argument twice,
+  // and two open cases could resolve in opposite directions.
+  id               String          @id @default(uuid()) @db.Uuid
+  reservationId    String          @unique @db.Uuid
+  reservation      Reservation     @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  openedByUserId   String          @db.Uuid
+  openedByUser     User            @relation("DisputeOpener", fields: [openedByUserId], references: [id], onDelete: Restrict)
+  openedAt         DateTime        @default(now())
+  outcome          DisputeOutcome?
+  resolutionNote   String?         @db.VarChar(2000)
+  resolvedAt       DateTime?
+  resolvedByUserId String?         @db.Uuid
+  resolvedByUser   User?           @relation("DisputeResolver", fields: [resolvedByUserId], references: [id], onDelete: Restrict)
+  version          Int             @default(1)
+
+  @@index([outcome, openedAt])
+  @@map("dispute_cases")
+}
+
+model CommissionAdjustment {
+  // Compensating entries against a receivable. Append-only: an accrual is never deleted or
+  // silently changed, so a reversal is a new row that stands beside it, and the pair reads as
+  // the history of what was owed and what was given back.
+  //
+  // amountMinor is always positive and `kind` carries the direction. A signed column invites a
+  // SUM that nets credits against debits and reports a plausible wrong number.
+  id                     String                   @id @default(uuid()) @db.Uuid
+  reservationId          String                   @db.Uuid
+  accrual                CommissionAccrual        @relation(fields: [reservationId], references: [reservationId], onDelete: Restrict)
+  providerOrganizationId String                   @db.Uuid
+  kind                   CommissionAdjustmentKind
+  currency               String                   @db.Char(3)
+  amountMinor            BigInt
+  reason                 String                   @db.VarChar(500)
+  createdByUserId        String                   @db.Uuid
+  createdByUser          User                     @relation("CommissionAdjustmentAuthor", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt              DateTime                 @default(now())
+
+  @@index([providerOrganizationId, kind, createdAt])
+  @@map("commission_adjustments")
+}
+
 enum CheckInPassStatus {
   ACTIVE
   CONSUMED
@@ -884,6 +988,8 @@ model Reservation {
   completionRecord      CompletionRecord?
   commissionAccrual     CommissionAccrual?
   arrivalFailureReport  ArrivalFailureReport?
+  disputeComplaints     DisputeComplaint[]
+  disputeCase           DisputeCase?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1158,6 +1264,8 @@ model CommissionAccrual {
   amountMinor            BigInt
   status                 CommissionAccrualStatus @default(ACCRUED)
   accruedAt              DateTime                @default(now())
+
+  adjustments CommissionAdjustment[]
 
   @@index([providerOrganizationId, status, accruedAt])
   @@map("commission_accruals")
