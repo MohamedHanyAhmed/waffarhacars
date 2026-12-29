@@ -8,6 +8,7 @@ import { POST as paymentRoute } from "@/app/api/v1/staff/settlements/[batchId]/p
 import { GET as providerStatementsRoute } from "@/app/api/v1/provider/statements/route";
 import { cairoMonthBounds, monthOf } from "@/lib/settlement/period";
 import {
+  CUSTOMER_PRICE_MINOR,
   checkedIn,
   identity,
   request,
@@ -38,6 +39,9 @@ async function completeJob(options: Parameters<typeof checkedIn>[0] = {}) {
       reservationId: visit.reservationId,
       confirmationCode: revealed.body.completionCode.code,
       expectedVersion: 2,
+      // What the customer actually paid. The accrual's basis is the frozen snapshot rather than
+      // this figure, but the command will not be accepted without it.
+      amountPaidMinor: CUSTOMER_PRICE_MINOR.toString(),
     })
   );
   expect(response.status).toBe(200);
