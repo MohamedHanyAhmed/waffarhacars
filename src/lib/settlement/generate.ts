@@ -4,6 +4,7 @@ import type { OfferCommissionBasis } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/db";
 import { logAuditEvent } from "@/lib/dal";
 import { SettlementError } from "@/lib/settlement/error";
+import { netLine, toMinorUnits } from "@/lib/settlement/netting";
 import { cairoMonthBounds, isPeriodClosed, periodLabel } from "@/lib/settlement/period";
 
 export const GenerateBatchSchema = z
@@ -22,7 +23,8 @@ type BillableAccrual = {
   rateBps: number;
   amountMinor: bigint;
   accruedAt: Date;
-  adjustmentMinor: bigint;
+  // numeric from SUM(), whatever the cast: coerced through netLine, never used raw.
+  adjustmentMinor: unknown;
 };
 
 /**
@@ -103,11 +105,11 @@ export async function generateBatch(
           a."rateBps",
           a."amountMinor",
           a."accruedAt",
-          COALESCE(adj.total, 0) AS "adjustmentMinor"
+          COALESCE(adj.total, 0)::bigint AS "adjustmentMinor"
         FROM commission_accruals a
         LEFT JOIN settlement_line_items li ON li."reservationId" = a."reservationId"
         LEFT JOIN (
-          SELECT "reservationId", SUM("amountMinor") AS total
+          SELECT "reservationId", SUM("amountMinor")::bigint AS total
           FROM commission_adjustments
           GROUP BY "reservationId"
         ) adj ON adj."reservationId" = a."reservationId"
@@ -135,25 +137,14 @@ export async function generateBatch(
       }
       const currency = billable[0].currency;
 
-      const lines = billable.map((accrual) => {
-        // A credit can never exceed what was charged, but clamping is cheaper than trusting it:
-        // an unclamped subtraction would write a negative line the CHECK then refuses, failing
-        // the whole statement over one bad adjustment row.
-        const adjustment =
-          accrual.adjustmentMinor > accrual.amountMinor
-            ? accrual.amountMinor
-            : accrual.adjustmentMinor;
-        return {
-          reservationId: accrual.reservationId,
-          currency: accrual.currency,
-          grossAmountMinor: accrual.amountMinor,
-          adjustmentAmountMinor: adjustment,
-          netAmountMinor: accrual.amountMinor - adjustment,
-          basis: accrual.basis,
-          rateBps: accrual.rateBps,
-          accruedAt: accrual.accruedAt,
-        };
-      });
+      const lines = billable.map((accrual) => ({
+        reservationId: accrual.reservationId,
+        currency: accrual.currency,
+        ...netLine(accrual.amountMinor, accrual.adjustmentMinor),
+        basis: accrual.basis,
+        rateBps: accrual.rateBps,
+        accruedAt: accrual.accruedAt,
+      }));
 
       const grossAmountMinor = lines.reduce((sum, line) => sum + line.grossAmountMinor, 0n);
       const adjustmentAmountMinor = lines.reduce(
@@ -246,7 +237,7 @@ export async function generateBatch(
         netAmountMinor: netAmountMinor.toString(),
         lineItemCount: lines.length,
         // Not a failure, but finance should see it: these are jobs on no statement at all.
-        unbilledBeforePeriod: Number(unbilledBeforePeriod[0]?.count ?? 0n),
+        unbilledBeforePeriod: Number(toMinorUnits(unbilledBeforePeriod[0]?.count)),
       };
     },
     { timeout: 20_000 }
