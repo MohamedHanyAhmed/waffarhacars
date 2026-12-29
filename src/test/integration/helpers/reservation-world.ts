@@ -53,7 +53,9 @@ export function request(
   });
 }
 
-export async function identity(role: "SALES_AGENT" | "OPS_SUPERVISOR" | "CUSTOMER") {
+export async function identity(
+  role: "SALES_AGENT" | "OPS_SUPERVISOR" | "FINANCE_OFFICER" | "CUSTOMER"
+) {
   const db = getPrisma();
   const user = await db.user.create({
     data: {
@@ -74,7 +76,8 @@ export async function identity(role: "SALES_AGENT" | "OPS_SUPERVISOR" | "CUSTOME
       data: {
         userId: user.id,
         employeeNumber: `R${crypto.randomUUID().slice(0, 12)}`,
-        department: role === "SALES_AGENT" ? "SALES" : "OPERATIONS",
+        department:
+          role === "SALES_AGENT" ? "SALES" : role === "FINANCE_OFFICER" ? "FINANCE" : "OPERATIONS",
         isActive: true,
         mustChangePassword: false,
       },

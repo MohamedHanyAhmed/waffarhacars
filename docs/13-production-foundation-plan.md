@@ -776,6 +776,51 @@ honestly rather than assumed.
   append-only reversal, double resolution, stale versions, replay, and the queue moving a
   complaint from one list to the other.
 
+#### PR 6B: Settlement batches and provider statements — **done**
+
+- **Business Outcome:** The platform can now invoice what it earns. Finance issues a workshop one
+  statement per calendar month, records the money that arrives against it, and the workshop can
+  see exactly what it is charged and what it still owes. Before this, an accrual was written at
+  completion and then sat there for ever.
+- **Schema Changes:** `settlement_batches`, `settlement_line_items`, `settlement_payments`, plus
+  the permissions `settlement:generate` and `settlement:record_payment`. **No new
+  `CommissionAccrualStatus` member** — "billed" is the existence of a line item.
+- **API Contracts:** `POST` and `GET /api/v1/staff/settlements`,
+  `GET /api/v1/staff/settlements/:id`, `POST /api/v1/staff/settlements/:id/payments`,
+  `GET /api/v1/provider/statements`.
+- **A calendar month is a timezone question, and this was the slice that had to answer it.**
+  Every other window in the codebase is relative to `now` precisely so "today" never depends on
+  where the server runs; `src/lib/provider/worklist.ts` says as much. A statement cannot dodge
+  it: a job completed at 00:30 on 1 December in Cairo is 22:30 on 30 November in UTC.
+  `src/lib/settlement/period.ts` resolves Cairo months to UTC instants, and its tests assert the
+  adjacency property — each month's end is the next month's start — across four years, so both
+  of Egypt's annual transitions are crossed repeatedly rather than sampled.
+- **Decisions of record:**
+  - **Two database constraints carry the integrity, not the code.** `settlement_batches` is
+    unique on `(provider, year, month)`, and `settlement_line_items.reservationId` is unique
+    across the whole table, so a job can appear on at most one statement ever. Both are asserted
+    by writing the duplicate directly, bypassing the code path meant to prevent it.
+  - **The paid total is re-summed from the payment rows on every payment**, never incremented. A
+    counter that is applied twice or lost to a retry leaves a balance nobody can explain.
+  - **An accrual becomes `SETTLED` when the money arrives, not when the invoice is issued.**
+    Being billed is already recorded by the line item.
+  - **A reversed job appears netted to zero rather than omitted.** A statement that silently
+    drops a job the workshop remembers doing is a statement it will not trust. A month whose
+    every job was reversed owes nothing and so is issued `SETTLED`: left `ISSUED` it could never
+    be cleared, because any payment against a zero balance is an overpayment.
+  - **Strict period selection, with the backlog surfaced.** A statement labelled November never
+    contains October's work. The cost is that an ungenerated month leaves money uncollected, so
+    generation returns `unbilledBeforePeriod` — accruals older than this period that are on no
+    statement at all.
+  - **Finance bills; operations decides disputes.** Neither role holds the other's permissions,
+    and the separation is asserted from both directions.
+- **Deliberately deferred:** the finance and statement screens (sized like PR 5F, and the reason
+  PR 5F existed at all), CSV or PDF export, scheduled generation — there is still no job runner,
+  and `unbilledBeforePeriod` is what stops a missed month going unnoticed — and credit limits
+  with the "exposure healthy" badge the showcase screen promises, because no credit policy has
+  been set and a limit with an invented number would start pausing real workshops on a figure
+  nobody chose.
+
 ### PR 6: Commission Statements, Reconciliation & Support Console
 
 - **Business Outcome:** Periodic merchant statement batch generation, commission collection tracking, customer dispute workflows, and verified reviews.

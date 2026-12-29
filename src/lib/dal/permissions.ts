@@ -79,10 +79,13 @@ export const STAFF_PERMISSIONS = [
   "dispute:read",
   "dispute:resolve",
 
-  // Finance & Settlement
+  // Finance & Settlement. Finance holds no dispute:* and operations holds none of these: the
+  // party that decides whether a job was fulfilled must not be the party that bills it.
   "payout:view",
   "payout:export",
   "ledger:read",
+  "settlement:generate",
+  "settlement:record_payment",
 ] as const;
 
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
@@ -148,6 +151,8 @@ export const ROLE_PERMISSIONS_CATALOG: Record<StaffRole, ReadonlySet<StaffPermis
     "payout:view",
     "payout:export",
     "ledger:read",
+    "settlement:generate",
+    "settlement:record_payment",
   ]),
   PLATFORM_ADMIN: new Set<StaffPermission>([
     "staff:read",

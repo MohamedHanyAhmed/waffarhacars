@@ -73,6 +73,8 @@ export const SECURITY_AUDIT_EVENT_TYPES = [
   "DISPUTE_COMPLAINT_FILED",
   "DISPUTE_OPENED",
   "DISPUTE_RESOLVED",
+  "SETTLEMENT_BATCH_GENERATED",
+  "SETTLEMENT_PAYMENT_RECORDED",
 ] as const;
 
 export type SecurityAuditEventType = (typeof SECURITY_AUDIT_EVENT_TYPES)[number];
@@ -543,6 +545,22 @@ const DisputeResolvedMetadataSchema = z.object({
   reversalAmountMinor: z.string().optional(),
 });
 
+const SettlementBatchGeneratedMetadataSchema = z.object({
+  settlementBatchId: z.string().uuid(),
+  providerOrganizationId: z.string().uuid(),
+  periodLabel: z.string().regex(/^\d{4}-\d{2}$/),
+  lineItemCount: z.number().int().min(1),
+  netAmountMinor: z.string(),
+});
+
+const SettlementPaymentRecordedMetadataSchema = z.object({
+  settlementBatchId: z.string().uuid(),
+  amountMinor: z.string(),
+  // What the statement became, so the collection history reads from the audit trail alone.
+  resultingStatus: z.enum(["PARTIALLY_PAID", "SETTLED"]),
+  outstandingMinor: z.string(),
+});
+
 const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
   STAFF_PROVISIONED: StaffProvisionedMetadataSchema,
   STAFF_ROLE_ASSIGNED: StaffRoleAssignedMetadataSchema,
@@ -609,6 +627,10 @@ const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
   DISPUTE_COMPLAINT_FILED: DisputeComplaintFiledMetadataSchema,
   DISPUTE_OPENED: DisputeOpenedMetadataSchema,
   DISPUTE_RESOLVED: DisputeResolvedMetadataSchema,
+
+  // Settlements
+  SETTLEMENT_BATCH_GENERATED: SettlementBatchGeneratedMetadataSchema,
+  SETTLEMENT_PAYMENT_RECORDED: SettlementPaymentRecordedMetadataSchema,
 };
 
 /**
