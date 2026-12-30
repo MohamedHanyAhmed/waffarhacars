@@ -79,6 +79,10 @@ export const STAFF_PERMISSIONS = [
   "dispute:read",
   "dispute:resolve",
 
+  // Reviews. Only hiding, never editing: moderation conceals an abusive review, it does not
+  // rewrite what a customer said. Operations holds it, as it holds disputes; finance does not.
+  "review:moderate",
+
   // Finance & Settlement. Finance holds no dispute:* and operations holds none of these: the
   // party that decides whether a job was fulfilled must not be the party that bills it.
   "payout:view",
@@ -144,6 +148,7 @@ export const ROLE_PERMISSIONS_CATALOG: Record<StaffRole, ReadonlySet<StaffPermis
     "reservation:resolve",
     "dispute:read",
     "dispute:resolve",
+    "review:moderate",
   ]),
   FINANCE_OFFICER: new Set<StaffPermission>([
     "staff:read",

@@ -113,6 +113,11 @@ test("anonymous English and Arabic mobile and desktop show actual published pric
     await expect(detail(page)).toContainText(
       variant.locale === "ar" ? f.branch.streetAddressAr : f.branch.streetAddressEn
     );
+    // The verified-review summary is computed live on this path, so a failure in it would
+    // 503 the whole offer page rather than merely blank one panel. A freshly seeded branch has
+    // no completed visits, so the honest answer is that there are none yet.
+    await expect(page.getByTestId("discovery-reviews")).toBeVisible();
+    await expect(page.getByTestId("reviews-none")).toBeVisible();
     await expect(detail(page)).toContainText("09:00");
     await expect(detail(page)).toContainText("18:00");
     await expect(coverage(page)).toContainText(

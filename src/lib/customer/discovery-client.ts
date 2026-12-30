@@ -39,6 +39,19 @@ const hours = z
   })
   .strict();
 
+const ReviewSummarySchema = z.object({
+  reviewCount: z.number().int().min(0),
+  // A string to one decimal place, or null below the publishing threshold. Never a float.
+  averageRating: z
+    .string()
+    .regex(/^[1-5]\.[0-9]$/)
+    .nullable(),
+  priceHonoredCount: z.number().int().min(0),
+  scopeHonoredCount: z.number().int().min(0),
+});
+
+export type ReviewSummaryView = z.infer<typeof ReviewSummarySchema>;
+
 export const PublicOfferSchema = z
   .object({
     offerId: uuid,
@@ -90,6 +103,9 @@ export const PublicOfferSchema = z
     customerPriceMinor: minor,
     savingsMinor: minor,
     discountRateBps: basisPoints,
+    // Only on the detail response. Optional so a cached or older payload still validates
+    // rather than failing the whole page over a block that is new.
+    reviews: ReviewSummarySchema.optional(),
   })
   .strict()
   .refine((offer) => new Date(offer.validFrom) < new Date(offer.validUntil))
