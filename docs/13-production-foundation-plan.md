@@ -821,6 +821,41 @@ honestly rather than assumed.
   been set and a limit with an invented number would start pausing real workshops on a figure
   nobody chose.
 
+#### PR 6B-UI: The screens for billing and statements — **done**
+
+- **Business Outcome:** Finance can issue a workshop its monthly statement, read what every one
+  of them owes, and record payments as they arrive. A workshop can see what it has been charged,
+  job by job, and what it still owes. PR 6B shipped the whole billing transaction with no
+  surface, so until this landed the only person who could invoice anyone was someone able to
+  issue an HTTP request by hand.
+- **Surfaces:** `/staff/finance/settlements` (`SettlementConsole`, finance and admin only, with
+  a nav entry gated on the FINANCE department) and `/provider/statements`
+  (`ProviderStatements`, read-only).
+- **Decisions of record:**
+  - **The workshop's view is read-only.** A workshop disputing a figure has the complaint route
+    from PR 6A. Letting it edit a statement would make the ledger an argument rather than a
+    record.
+  - **A 403 is explained in place, never redirected.** A finance screen refusing an operations
+    supervisor is the separation of duties working; bouncing them to a login page they are
+    already past would hide that.
+  - **The workshop directory is loaded separately from the statements.** One malformed branch
+    row can fail `/api/v1/staff/providers` for everyone, and the statements are what finance came
+    to read. A directory failure disables issuing and says so, and leaves the list intact.
+  - **A mistyped payment amount is refused before it is sent**, because the figure is reconciled
+    against money in a bank account.
+  - **A refused payment keeps its reason and what was typed.** Reloading the statement after a
+    refusal is necessary — the balance and version have moved — but the first implementation
+    cleared the error on reload, so the refusal never appeared. Caught by its own E2E test;
+    the same shape as the race fixed in PR 5D.
+  - **A statement paid in full offers no payment form at all**, rather than a form that will
+    always be refused.
+- **Also in this change:** `minimatch` pinned to 11.0.31 via `overrides`. A new advisory
+  (GHSA-p9q2-3w37-w9wr) landed against 11.0.0–11.0.24, reached only through
+  `eslint-config-next` → `typescript-eslint`, so it is lint-time and dev-only. Unrelated to this
+  work, but an unexplained delta in a security gate is how a real finding gets ignored later.
+- **Coverage:** 17 Playwright tests across both viewports (34 runs), registered in **both** mocked
+  projects — `testMatch` is an allowlist, and a spec missing from it is silently never run.
+
 ### PR 6: Commission Statements, Reconciliation & Support Console
 
 - **Business Outcome:** Periodic merchant statement batch generation, commission collection tracking, customer dispute workflows, and verified reviews.
