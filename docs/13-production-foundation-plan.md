@@ -821,6 +821,45 @@ honestly rather than assumed.
   been set and a limit with an invented number would start pausing real workshops on a figure
   nobody chose.
 
+#### PR 6C: Verified reviews — **done**
+
+- **Business Outcome:** A customer who actually completed a visit can review it, and a shopper
+  comparing offers can see how often that branch honored its locked price and its agreed scope.
+  This is the last of the 32 declared tables to be built.
+- **Surfaces:** the review card on `/reservations` (the real customer surface, not the
+  `/my-reservations` demo), the verified-review panel on the public offer detail, and
+  `POST /api/v1/staff/reviews/[reviewId]/hide` for operations.
+- **Decisions of record:**
+  - **Structured facts are published; free text is not.** The offer page carries the rating
+    average, the verified visit count, and the two honored counts. Comments are stored and shown
+    to the author, the workshop and operations, but never published, because nobody is staffed
+    to moderate them and a libellous sentence would sit public until somebody noticed. The
+    tick-boxes need no moderation and are the stronger signal anyway: they are the two promises
+    the platform actually makes.
+  - **An average needs three reviews.** Below that the count shows without a mean. One bad visit
+    should not define a workshop's page.
+  - **One review per visit, final.** Enforced by a unique index, not only by the code that means
+    to check. Operations can hide an abusive review, which conceals it and never rewrites it;
+    the author still sees their own words and is told it is not public. All three hidden fields
+    move together under a CHECK, so no moderation action exists without a recorded reason.
+  - **Thirty days** from completion, inclusive at the boundary, taken from `CompletionRecord` --
+    the only record of when the visit actually closed. A reviewable status with no completion
+    record is refused rather than given a fresh window from the current clock.
+  - **`COMPLETED` and `RESOLVED_COMPLETED` are reviewable.** A dispute resolved in the workshop's
+    favour is still a visit that happened, and excluding it would silence exactly the customers
+    with most to say. A unit test derives the list from `RESERVATION_FLOW` rather than restating
+    it.
+  - **Ownership is checked before anything else,** and a booking that does not exist is refused
+    exactly as someone else's is, so an id cannot be probed for the existence of a stranger's
+    booking.
+  - **The aggregate is on the offer detail only,** computed live. A per-row figure on the
+    discovery list would want a counter denormalised onto the branch, and a counter that can
+    drift from the rows it counts is what PR 6B's payment total was written to avoid. Because
+    the summary now runs on that path, a failure in it would 503 the whole offer page, so the
+    real discovery E2E asserts the panel renders.
+- **Still open:** no workshop reply to a review, and no review reminder -- there is still no job
+  runner to send one.
+
 #### PR 6B-UI: The screens for billing and statements — **done**
 
 - **Business Outcome:** Finance can issue a workshop its monthly statement, read what every one

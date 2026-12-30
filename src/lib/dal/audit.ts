@@ -75,6 +75,8 @@ export const SECURITY_AUDIT_EVENT_TYPES = [
   "DISPUTE_RESOLVED",
   "SETTLEMENT_BATCH_GENERATED",
   "SETTLEMENT_PAYMENT_RECORDED",
+  "REVIEW_SUBMITTED",
+  "REVIEW_HIDDEN",
 ] as const;
 
 export type SecurityAuditEventType = (typeof SECURITY_AUDIT_EVENT_TYPES)[number];
@@ -561,6 +563,24 @@ const SettlementPaymentRecordedMetadataSchema = z.object({
   outstandingMinor: z.string(),
 });
 
+const ReviewSubmittedMetadataSchema = z.object({
+  verifiedReviewId: z.string().uuid(),
+  reservationId: z.string().uuid(),
+  branchId: z.string().uuid(),
+  rating: z.number().int().min(1).max(5),
+  priceHonored: z.boolean(),
+  scopeHonored: z.boolean(),
+  // Whether anything was written, never what was written: the audit trail is not a second
+  // copy of a customer's words.
+  hasComment: z.boolean(),
+});
+
+const ReviewHiddenMetadataSchema = z.object({
+  verifiedReviewId: z.string().uuid(),
+  branchId: z.string().uuid(),
+  reason: z.string().min(1).max(500),
+});
+
 const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
   STAFF_PROVISIONED: StaffProvisionedMetadataSchema,
   STAFF_ROLE_ASSIGNED: StaffRoleAssignedMetadataSchema,
@@ -631,6 +651,10 @@ const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
   // Settlements
   SETTLEMENT_BATCH_GENERATED: SettlementBatchGeneratedMetadataSchema,
   SETTLEMENT_PAYMENT_RECORDED: SettlementPaymentRecordedMetadataSchema,
+
+  // Reviews
+  REVIEW_SUBMITTED: ReviewSubmittedMetadataSchema,
+  REVIEW_HIDDEN: ReviewHiddenMetadataSchema,
 };
 
 /**

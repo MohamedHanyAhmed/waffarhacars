@@ -66,7 +66,16 @@
     "day5": "Friday",
     "day6": "Saturday",
     "coverage": "Currently listed vehicle coverage",
-    "coverageNote": "These make/model/year ranges reflect the last read of approved offer coverage intersected with the branch's current reviewed capability. They are not a check of your car or a booking guarantee. Refresh for current information."
+    "coverageNote": "These make/model/year ranges reflect the last read of approved offer coverage intersected with the branch's current reviewed capability. They are not a check of your car or a booking guarantee. Refresh for current information.",
+    "reviews": {
+      "title": "Verified reviews",
+      "priceHonored": "Locked price honored",
+      "scopeHonored": "Full scope delivered",
+      "count": "{count} verified visits",
+      "tooFew": "{count} verified visits so far — too few for an average rating.",
+      "none": "No verified visits yet.",
+      "verifiedNote": "Only customers who completed a booking here can review it."
+    }
   },
   "offerFitment": {
     "unavailable": "The authoritative assessment has not loaded. Refresh before editing or reviewing; this is not an unassessed result.",
@@ -1190,7 +1199,24 @@
     "expiresIn": "Expires in",
     "codeExpired": "This code has expired. Tap to show a new one.",
     "closed": "This visit is closed.",
-    "copy": "Copy"
+    "copy": "Copy",
+    "review": {
+      "title": "How was your visit?",
+      "submittedTitle": "Your verified review",
+      "ratingLabel": "Rating out of five",
+      "priceHonoredPrompt": "The locked price was honored",
+      "scopeHonoredPrompt": "The full agreed scope was delivered",
+      "priceHonored": "Locked price honored",
+      "scopeHonored": "Full scope delivered",
+      "commentPlaceholder": "Anything else worth saying? (optional)",
+      "commentPrivacy": "Your rating and the two checks above appear on the workshop's page. Your written comment is shared only with the workshop and our operations team.",
+      "submit": "Submit review",
+      "failed": "Your review could not be submitted. Please try again.",
+      "daysLeft": "{days} days left to review this visit",
+      "windowClosed": "The window for reviewing this visit has closed.",
+      "notYet": "You can review this visit once it is complete.",
+      "hiddenNotice": "This review is not shown publicly. Contact support if you believe this is a mistake."
+    }
   },
   "finance": {
     "settlement": {

@@ -200,6 +200,60 @@ export default function CustomerOfferDetail({ offerId }: { offerId: string }) {
               <p>{t("customerDiscovery.hoursMissing")}</p>
             )}
           </section>
+          <section data-testid="discovery-reviews" className={`${panelClass} space-y-3`}>
+            <h2 className="text-xl font-bold">{t("customerDiscovery.reviews.title")}</h2>
+            {current.offer.reviews && current.offer.reviews.reviewCount > 0 ? (
+              <>
+                {/* The two honored counts lead, not the stars: they are the promises this
+                    platform makes, and they are what a shopper is actually choosing on. */}
+                <ul className="space-y-2 text-sm">
+                  <li className="flex items-baseline justify-between gap-3">
+                    <span>{t("customerDiscovery.reviews.priceHonored")}</span>
+                    <span className="font-bold" data-testid="reviews-price-honored">
+                      <bdi dir="ltr">
+                        {current.offer.reviews.priceHonoredCount}/
+                        {current.offer.reviews.reviewCount}
+                      </bdi>
+                    </span>
+                  </li>
+                  <li className="flex items-baseline justify-between gap-3">
+                    <span>{t("customerDiscovery.reviews.scopeHonored")}</span>
+                    <span className="font-bold" data-testid="reviews-scope-honored">
+                      <bdi dir="ltr">
+                        {current.offer.reviews.scopeHonoredCount}/
+                        {current.offer.reviews.reviewCount}
+                      </bdi>
+                    </span>
+                  </li>
+                </ul>
+                {current.offer.reviews.averageRating ? (
+                  <p className="text-sm" data-testid="reviews-average">
+                    <bdi dir="ltr">{current.offer.reviews.averageRating}</bdi> ★ ·{" "}
+                    {t("customerDiscovery.reviews.count").replace(
+                      "{count}",
+                      String(current.offer.reviews.reviewCount)
+                    )}
+                  </p>
+                ) : (
+                  // Below the threshold the count still shows; an "average" of one or two
+                  // visits would read as a verdict it cannot support.
+                  <p className="text-sm text-slate-600" data-testid="reviews-too-few">
+                    {t("customerDiscovery.reviews.tooFew").replace(
+                      "{count}",
+                      String(current.offer.reviews.reviewCount)
+                    )}
+                  </p>
+                )}
+                <p className="text-xs text-slate-500">
+                  {t("customerDiscovery.reviews.verifiedNote")}
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-slate-600" data-testid="reviews-none">
+                {t("customerDiscovery.reviews.none")}
+              </p>
+            )}
+          </section>
           <section data-testid="discovery-coverage" className={`${panelClass} space-y-3`}>
             <h2 className="text-xl font-bold">{t("customerDiscovery.coverage")}</h2>
             <p className="text-sm text-slate-600">{t("customerDiscovery.coverageNote")}</p>

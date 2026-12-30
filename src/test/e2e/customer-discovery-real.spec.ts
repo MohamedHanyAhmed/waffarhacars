@@ -40,9 +40,18 @@ async function noDemoOrPrivateClaims(page: Page) {
     f.checker.email,
   ])
     expect(html).not.toContain(privateValue);
-  expect(await page.locator("body").innerText()).not.toMatch(
-    /\b(?:4\.9|reviews|slots left|in stock|open now)\b/i
-  );
+  const bodyText = await page.locator("body").innerText();
+  // Invented trust and scarcity. "reviews" was on this list until PR 6C, when there was no
+  // review data at all and so any such word was necessarily a claim the platform had not
+  // earned. Verified reviews are now real, gated on a completed visit, and asserted below --
+  // so the ban moves from the word to the thing it was guarding against: a rating figure.
+  expect(bodyText).not.toMatch(/\b(?:4\.9|slots left|in stock|open now)\b/i);
+  // Stricter than the old word ban and the point of it: this fixture's branch has no completed
+  // visits, so no average may appear anywhere -- not the literal 4.9, and not any other number
+  // dressed as a rating. Only the forms a rating is really rendered in; a bare "n/5" is left
+  // out on purpose, since a date or ratio could match it and a false alarm here would train the
+  // next person to reach for --update-snapshots instead of reading the failure.
+  expect(bodyText).not.toMatch(/\d(?:\.\d)?\s*(?:★|out of 5\b|stars?\b)/i);
   expect(await page.context().cookies()).toEqual([]);
 }
 async function unchangedReadState() {
@@ -113,6 +122,11 @@ test("anonymous English and Arabic mobile and desktop show actual published pric
     await expect(detail(page)).toContainText(
       variant.locale === "ar" ? f.branch.streetAddressAr : f.branch.streetAddressEn
     );
+    // The verified-review summary is computed live on this path, so a failure in it would
+    // 503 the whole offer page rather than merely blank one panel. A freshly seeded branch has
+    // no completed visits, so the honest answer is that there are none yet.
+    await expect(page.getByTestId("discovery-reviews")).toBeVisible();
+    await expect(page.getByTestId("reviews-none")).toBeVisible();
     await expect(detail(page)).toContainText("09:00");
     await expect(detail(page)).toContainText("18:00");
     await expect(coverage(page)).toContainText(

@@ -62,6 +62,8 @@ model User {
   commissionAdjustments       CommissionAdjustment[]    @relation("CommissionAdjustmentAuthor")
   settlementBatchesGenerated  SettlementBatch[]         @relation("SettlementGeneratedBy")
   settlementPaymentsRecorded  SettlementPayment[]       @relation("SettlementPaymentRecordedBy")
+  verifiedReviewsWritten      VerifiedReview[]          @relation("VerifiedReviewAuthor")
+  verifiedReviewsHidden       VerifiedReview[]          @relation("VerifiedReviewModerator")
   arrivalFailuresResolved     ArrivalFailureReport[]    @relation("ArrivalFailureResolver")
 
   @@unique([email])
@@ -481,6 +483,7 @@ model ProviderOrganization {
   staffMemberships   ProviderStaffMembership[]
   commissionAccruals CommissionAccrual[]
   settlementBatches  SettlementBatch[]
+  verifiedReviews    VerifiedReview[]
 
   @@index([status, primaryCluster])
   @@index([createdByUserId])
@@ -536,6 +539,7 @@ model ProviderBranch {
   currentCapabilities BranchCapabilityCurrent[]
   reservations        Reservation[]
   checkInPasses       DiscountCheckInPass[]
+  verifiedReviews     VerifiedReview[]
 
   @@unique([providerOrganizationId, branchCode])
   @@unique([id, providerOrganizationId])
@@ -607,6 +611,7 @@ model Offer {
   creationRequestFingerprint String                    @db.VarChar(64)
   createdAt                  DateTime                  @default(now())
   updatedAt                  DateTime                  @updatedAt
+  verifiedReviews            VerifiedReview[]
 
   @@unique([id, providerOrganizationId])
   @@index([providerOrganizationId, branchId, createdAt])
@@ -1033,6 +1038,48 @@ model SettlementPayment {
   @@map("settlement_payments")
 }
 
+model VerifiedReview {
+  // What a customer says about a visit that demonstrably happened.
+  //
+  // Unique on reservationId: one review per visit, refused by the database rather than only by
+  // the code that means to check. There is no edit and no delete -- a customer whose complaint
+  // was upheld has the dispute route, and a review that can be rewritten is not a record.
+  //
+  // priceHonored and scopeHonored are the point of the feature. They are the two promises this
+  // platform makes a customer, they come from a tick-box so there is nothing in them to
+  // moderate, and they are what gets published; the comment is not.
+  //
+  // branchId and providerOrganizationId are copied here deliberately: the published summary is
+  // read on a customer-facing path and must not join through the reservation to learn which
+  // branch a review belongs to.
+  id                     String               @id @default(uuid()) @db.Uuid
+  reservationId          String               @unique @db.Uuid
+  reservation            Reservation          @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  customerUserId         String               @db.Uuid
+  customerUser           User                 @relation("VerifiedReviewAuthor", fields: [customerUserId], references: [id], onDelete: Restrict)
+  providerOrganizationId String               @db.Uuid
+  providerOrganization   ProviderOrganization @relation(fields: [providerOrganizationId], references: [id], onDelete: Restrict)
+  branchId               String               @db.Uuid
+  branch                 ProviderBranch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  offerId                String               @db.Uuid
+  offer                  Offer                @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  rating                 Int
+  priceHonored           Boolean
+  scopeHonored           Boolean
+  comment                String?              @db.VarChar(2000)
+  submittedAt            DateTime             @default(now())
+  // Hiding an abusive review conceals it; it never rewrites what was said. All three fields
+  // move together, so no moderation action can exist without a recorded reason and author.
+  hiddenAt               DateTime?
+  hiddenByUserId         String?              @db.Uuid
+  hiddenByUser           User?                @relation("VerifiedReviewModerator", fields: [hiddenByUserId], references: [id], onDelete: Restrict)
+  hiddenReason           String?              @db.VarChar(500)
+
+  @@index([branchId, hiddenAt])
+  @@index([providerOrganizationId, submittedAt])
+  @@map("verified_reviews")
+}
+
 enum CheckInPassStatus {
   ACTIVE
   CONSUMED
@@ -1079,6 +1126,7 @@ model Reservation {
   checkInEvent          CheckInEvent?
   completionCredentials CompletionCredential[]
   completionRecord      CompletionRecord?
+  verifiedReview        VerifiedReview?
   commissionAccrual     CommissionAccrual?
   arrivalFailureReport  ArrivalFailureReport?
   disputeComplaints     DisputeComplaint[]

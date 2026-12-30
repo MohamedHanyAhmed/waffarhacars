@@ -6,6 +6,7 @@ import { useI18n } from "@/context/I18nContext";
 import { formatMinorUnits } from "@/lib/money";
 import { generateQrMatrix } from "@/lib/qr/qr-code";
 import { AlertCircle, Check, Clock, Copy, KeyRound, Loader2, MapPin } from "lucide-react";
+import { ReviewCard } from "@/components/customer/ReviewCard";
 
 type Branch = {
   id: string;
@@ -376,9 +377,12 @@ function ReservationCard({
       ) : null}
 
       {reservation.status === "COMPLETED" ? (
-        <p className="text-xs font-bold text-emerald-700" data-testid="reservation-closed">
-          {t("reservations.closed")}
-        </p>
+        <>
+          <p className="text-xs font-bold text-emerald-700" data-testid="reservation-closed">
+            {t("reservations.closed")}
+          </p>
+          <ReviewCard reservationId={reservation.id} />
+        </>
       ) : null}
 
       {revealed?.kind === "pass" ? (
