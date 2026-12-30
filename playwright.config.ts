@@ -17,13 +17,13 @@ export default defineConfig({
     {
       name: "Desktop Chrome",
       testMatch:
-        /(showcase|customer-auth|staff-auth-ui-mocked|provider-terminal-ui-mocked|customer-reservations-ui-mocked|ops-no-show-queue-ui-mocked|staff-provider-onboarding)\.spec\.ts/,
+        /(showcase|customer-auth|staff-auth-ui-mocked|provider-terminal-ui-mocked|customer-reservations-ui-mocked|ops-no-show-queue-ui-mocked|settlement-ui-mocked|staff-provider-onboarding)\.spec\.ts/,
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
     },
     {
       name: "Mobile Chrome",
       testMatch:
-        /(showcase|customer-auth|staff-auth-ui-mocked|provider-terminal-ui-mocked|customer-reservations-ui-mocked|ops-no-show-queue-ui-mocked|staff-provider-onboarding)\.spec\.ts/,
+        /(showcase|customer-auth|staff-auth-ui-mocked|provider-terminal-ui-mocked|customer-reservations-ui-mocked|ops-no-show-queue-ui-mocked|settlement-ui-mocked|staff-provider-onboarding)\.spec\.ts/,
       use: { ...devices["Pixel 5"], viewport: { width: 390, height: 844 } },
     },
     {

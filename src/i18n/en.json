@@ -370,7 +370,29 @@
     "accruedCommissionLabel": "Accrued Commission:",
     "servicesCount": "({count} services)",
     "additionalWorkRuleTitle": "Additional Work Rule",
-    "partsSpecTitle": "Parts & Specifications"
+    "partsSpecTitle": "Parts & Specifications",
+    "statements": {
+      "listTitle": "Your statements",
+      "loading": "Loading your statements…",
+      "loadFailed": "Could not load your statements.",
+      "empty": "No statement has been issued to you yet.",
+      "refresh": "Refresh",
+      "outstandingTotal": "Total outstanding",
+      "charged": "Charged",
+      "paid": "Paid",
+      "outstanding": "Outstanding",
+      "open": "Open",
+      "close": "Close",
+      "jobs": "job(s) on this statement",
+      "paymentsTitle": "Payments recorded",
+      "forbiddenTitle": "Statements are not available on this account",
+      "forbiddenBody": "Only staff of a participating workshop can see its statements. Sign in with your workshop account.",
+      "status": {
+        "ISSUED": "Unpaid",
+        "PARTIALLY_PAID": "Part paid",
+        "SETTLED": "Paid"
+      }
+    }
   },
   "completed": {
     "title": "Service Completed & Verified",
@@ -1169,5 +1191,57 @@
     "codeExpired": "This code has expired. Tap to show a new one.",
     "closed": "This visit is closed.",
     "copy": "Copy"
+  },
+  "finance": {
+    "settlement": {
+      "title": "Statements",
+      "pageSubtitle": "Issue a workshop its monthly commission statement, and record the money that arrives against it.",
+      "generateTitle": "Issue a statement",
+      "generateHelp": "One statement per workshop per calendar month. A month that has not finished yet cannot be billed.",
+      "generateButton": "Issue",
+      "generateIncomplete": "Choose a workshop and a month.",
+      "generateFailed": "That statement could not be issued.",
+      "generatedNotice": "Statement issued.",
+      "backlogWarning": "Note: {count} earlier job(s) are on no statement at all.",
+      "providerLabel": "Workshop",
+      "providerPlaceholder": "Choose a workshop",
+      "providersFailed": "The workshop list could not be loaded, so a statement cannot be issued right now.",
+      "periodLabel": "Month",
+      "listTitle": "Issued statements",
+      "loading": "Loading statements…",
+      "loadFailed": "Could not load statements.",
+      "empty": "No statements have been issued yet.",
+      "refresh": "Refresh",
+      "outstandingTotal": "Outstanding across all statements:",
+      "open": "Open",
+      "close": "Close",
+      "jobs": "job(s)",
+      "jobsTitle": "Jobs on this statement",
+      "gross": "Charged",
+      "credited": "Credited",
+      "net": "Net",
+      "paid": "Paid",
+      "outstanding": "Outstanding",
+      "paymentsTitle": "Payments received",
+      "noPayments": "No payment has been recorded yet.",
+      "recordTitle": "Record a payment",
+      "recordHelp": "Payments may arrive in instalments. Outstanding:",
+      "recordButton": "Record",
+      "amountLabel": "Amount",
+      "referenceLabel": "Bank reference",
+      "amountInvalid": "Enter the amount received, for example 1500.50.",
+      "referenceRequired": "Enter the bank reference for this payment.",
+      "paymentFailed": "That payment could not be recorded. The statement has been reloaded.",
+      "paymentNotice": "Payment recorded.",
+      "settledNotice": "Payment recorded. This statement is now paid in full.",
+      "alreadySettled": "This statement is paid in full. Nothing further is owed on it.",
+      "forbiddenTitle": "You do not have access to statements",
+      "forbiddenBody": "Only finance officers can read and bill the commission ledger. Ask an administrator if you need this access.",
+      "status": {
+        "ISSUED": "Unpaid",
+        "PARTIALLY_PAID": "Part paid",
+        "SETTLED": "Paid"
+      }
+    }
   }
 }

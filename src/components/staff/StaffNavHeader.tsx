@@ -18,6 +18,7 @@ import {
   LayoutDashboard,
   Tag,
   ListChecks,
+  FileSpreadsheet,
 } from "lucide-react";
 import type { StaffAuthStatusResponse } from "@/lib/staff/status-contract";
 
@@ -71,6 +72,9 @@ export function StaffNavHeader() {
 
   const isSales = staffStatus?.department === "SALES" || staffStatus?.department === "ADMIN";
   const isOps = staffStatus?.department === "OPERATIONS" || staffStatus?.department === "ADMIN";
+  // Finance bills; operations decides disputes. The nav follows the same split as the
+  // permission catalogue, so neither side is shown a door it cannot open.
+  const isFinance = staffStatus?.department === "FINANCE" || staffStatus?.department === "ADMIN";
 
   return (
     <header
@@ -202,6 +206,19 @@ export function StaffNavHeader() {
               >
                 <AlertTriangle className="w-4 h-4 text-amber-400" />
                 <span>{t("ops.noShow.title")}</span>
+              </Link>
+            )}
+            {isFinance && (
+              <Link
+                href="/staff/finance/settlements"
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
+                  pathname === "/staff/finance/settlements"
+                    ? "bg-slate-800 text-white font-bold"
+                    : "hover:bg-slate-800/60 hover:text-white"
+                }`}
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                <span>{t("finance.settlement.title")}</span>
               </Link>
             )}
           </nav>
@@ -337,6 +354,16 @@ export function StaffNavHeader() {
               >
                 <Inbox className="w-4 h-4 text-amber-400" />
                 <span>{t("onboarding.nav.opsQueue")}</span>
+              </Link>
+            )}
+            {isFinance && (
+              <Link
+                href="/staff/finance/settlements"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 rounded-lg hover:bg-slate-800 hover:text-white flex items-center gap-2"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                <span>{t("finance.settlement.title")}</span>
               </Link>
             )}
 
