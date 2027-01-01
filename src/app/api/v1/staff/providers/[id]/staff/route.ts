@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { assertStaffPermission, AuthorizationError } from "@/lib/dal";
+import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { createAuditFingerprint } from "@/lib/dal/audit";
 import { ProviderError } from "@/lib/provider/service";
 import {
@@ -10,12 +11,8 @@ import {
 
 export const dynamic = "force-dynamic";
 
-function clientFingerprint(req: NextRequest): string | undefined {
-  const raw =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    undefined;
-  return raw ? createAuditFingerprint(raw) : undefined;
+function clientFingerprint(req: NextRequest): string {
+  return createAuditFingerprint(resolveClientIpFromHeaders(req.headers));
 }
 
 export async function POST(

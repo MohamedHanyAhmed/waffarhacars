@@ -34,6 +34,7 @@ export const SECURITY_AUDIT_EVENT_TYPES = [
   "BRANCH_REJECTED",
   "BRANCH_PAUSED",
   "BRANCH_RESUMED",
+  "BRANCH_CAPACITY_CHANGED",
 
   // Controlled service catalogue and Sales/Operations offer lifecycle
   "SERVICE_DEFINITION_CREATED",
@@ -332,6 +333,13 @@ const BranchPausedMetadataSchema = z.object({
   reasonCode: z.enum(PROVIDER_PAUSE_REASON_CODES),
 });
 
+const BranchCapacityChangedMetadataSchema = z.object({
+  action: z.literal("SET_BRANCH_CAPACITY"),
+  branchId: z.string().uuid(),
+  previousCapacity: z.number().int(),
+  newCapacity: z.number().int(),
+});
+
 const BranchResumedMetadataSchema = z.object({
   action: z.literal("RESUME_BRANCH"),
   branchId: z.string().uuid(),
@@ -613,6 +621,7 @@ const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
   BRANCH_REJECTED: BranchRejectedMetadataSchema,
   BRANCH_PAUSED: BranchPausedMetadataSchema,
   BRANCH_RESUMED: BranchResumedMetadataSchema,
+  BRANCH_CAPACITY_CHANGED: BranchCapacityChangedMetadataSchema,
 
   SERVICE_DEFINITION_CREATED: ServiceDefinitionCreatedMetadataSchema,
   SERVICE_DEFINITION_UPDATED: ServiceDefinitionUpdatedMetadataSchema,

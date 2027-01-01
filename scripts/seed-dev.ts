@@ -8,6 +8,8 @@
  * Refuses to run against the production profile, and refuses a second time rather than
  * quietly creating a second workshop. Pass --force to seed another one anyway.
  */
+// First, so .env is loaded before anything reads the environment. Real variables win.
+import "dotenv/config";
 import { seedDevWorld, alreadySeeded } from "../src/lib/dev-seed/world";
 import { disconnectDb } from "../src/lib/db";
 

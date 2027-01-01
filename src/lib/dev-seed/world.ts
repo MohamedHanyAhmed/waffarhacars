@@ -144,17 +144,21 @@ export async function seedDevWorld(): Promise<SeededWorld> {
   }
 
   // Checked here rather than left to the publication route, which would refuse the last step
-  // with GATE_DISABLED after building everything else -- and which says nothing about the two
-  // settings responsible. With the shipped .env.example both are off, so without this the first
-  // thing a new contributor sees is a 422 and an empty discovery page.
-  if (!env.OFFER_PUBLICATION_ENABLED || env.OFFER_PUBLICATION_PILOT_CLUSTER === null) {
+  // with GATE_DISABLED after building everything else -- and which says nothing about the
+  // settings responsible.
+  if (
+    !env.OFFER_PUBLICATION_ENABLED ||
+    env.OFFER_PUBLICATION_PILOT_CLUSTER === null ||
+    !env.OFFER_EVIDENCE_PACKET_REPOSITORY_READY
+  ) {
     throw new Error(
       [
         "[seed] Publication is gated off, so a seeded offer would be invisible.",
         "",
-        "  Set both in .env.local:",
+        "  Set all three in .env, as .env.example does:",
         "    OFFER_PUBLICATION_ENABLED=true",
         "    OFFER_PUBLICATION_PILOT_CLUSTER=NASR_CITY_HELIOPOLIS",
+        "    OFFER_EVIDENCE_PACKET_REPOSITORY_READY=true",
         "",
         "  The seeded branch is in NASR_CITY_HELIOPOLIS; an offer outside the pilot cluster is",
         "  refused on purpose.",

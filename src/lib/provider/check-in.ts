@@ -222,7 +222,11 @@ export async function executeCheckIn(
       FROM reservations WHERE id = ${reservationId}::uuid
       FOR UPDATE
     `;
-    if (!reservation) return reject("PASS_NOT_RECOGNISED");
+    if (!reservation) {
+      // An unknown id cannot be stored on the command, which refers to a real reservation.
+      reservationId = null;
+      return reject("PASS_NOT_RECOGNISED");
+    }
 
     if (!coversReservation(actor, reservation)) {
       // Reached when a fallback code names a reservation at an unassigned branch or another

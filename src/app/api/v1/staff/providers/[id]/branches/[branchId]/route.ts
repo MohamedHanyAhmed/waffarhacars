@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { assertStaffPermission, AuthorizationError } from "@/lib/dal";
+import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { getPrisma } from "@/lib/db";
 import { UpdateBranchDraftSchema } from "@/lib/provider/validation";
 import {
@@ -87,10 +88,7 @@ export async function PATCH(
       );
     }
 
-    const clientIp =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      undefined;
+    const clientIp = resolveClientIpFromHeaders(req.headers);
     const updated = await updateBranchDraft(actor, id, branchId, parsed.data, clientIp);
     const dto = normalizeBranchDto(updated);
 

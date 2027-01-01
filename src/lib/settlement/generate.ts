@@ -201,6 +201,14 @@ export async function generateBatch(
       await tx.settlementLineItem.createMany({
         data: lines.map((line) => ({ ...line, settlementBatchId: batch.id })),
       });
+      if (netAmountMinor === 0n) {
+        // Recording the final payment is what normally settles the accruals, and a statement
+        // with nothing owed never receives one.
+        await tx.commissionAccrual.updateMany({
+          where: { settlementLineItem: { settlementBatchId: batch.id }, status: "ACCRUED" },
+          data: { status: "SETTLED" },
+        });
+      }
 
       // Every credit this statement accounts for is stamped with it: the ones carried from
       // earlier periods, and the ones netted inline against this statement's own lines. The

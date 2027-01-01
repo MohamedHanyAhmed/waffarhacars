@@ -386,7 +386,21 @@ export async function createReservation(
         `;
         if (duplicate) {
           reject("DUPLICATE_RESERVATION", 409);
-        } else {
+        }
+
+        // One car cannot be at two workshops. The vehicle row locked above makes two bookings
+        // for the same car wait for each other, so both cannot find the time free.
+        const [clash] = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM reservations
+          WHERE "customerVehicleId" = ${input.customerVehicleId}::uuid
+            AND status IN ('CONFIRMED','CHECKED_IN')
+            AND tsrange("scheduledStartAt", "scheduledEndAt")
+                && tsrange(${scheduledStartAt}::timestamp, ${scheduledEndAt}::timestamp)
+          LIMIT 1
+        `;
+        if (clash) reject("VEHICLE_ALREADY_BOOKED", 409);
+
+        if (!errorCode) {
           await lockBranchCapacity(tx, offer.branchId);
           const [occupancy] = await tx.$queryRaw<Array<{ taken: bigint }>>`
             SELECT count(*)::bigint AS taken FROM reservations

@@ -6,6 +6,19 @@ test.describe("WaffarhaCars Acceptance Test Suite (Strict Deterministic Coverage
     await page.goto("/");
   });
 
+  test("sends security headers with pages and API responses", async ({ request }) => {
+    for (const path of ["/", "/staff/login", "/api/live"]) {
+      const headers = (await request.get(path)).headers();
+      expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
+      expect(headers["x-frame-options"]).toBe("DENY");
+      expect(headers["x-content-type-options"]).toBe("nosniff");
+      expect(headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
+      expect(headers["permissions-policy"]).toContain("geolocation=(self)");
+      expect(headers["strict-transport-security"]).toContain("max-age=");
+      expect(headers["x-powered-by"]).toBeUndefined();
+    }
+  });
+
   test("1. Golden Path: Home search -> Results -> Detail -> Reserve free -> Confirm -> Pass Card", async ({
     page,
   }) => {

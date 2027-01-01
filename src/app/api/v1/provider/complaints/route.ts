@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { AuthorizationError } from "@/lib/dal";
 import { createAuditFingerprint } from "@/lib/dal/audit";
 import { getServerEnv } from "@/lib/env";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { validateRequestOrigin } from "@/lib/security/origin";
 import { providerStaffActor } from "@/lib/provider/actor";
 import { FileComplaintSchema, complaintResponse, fileComplaint } from "@/lib/dispute/complain";
@@ -65,10 +65,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       );
     }
 
-    const clientIp =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      undefined;
+    const clientIp = resolveClientIpFromHeaders(req.headers);
 
     return complaintResponse(
       await fileComplaint(
@@ -79,7 +76,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           branchIds: actor.branchIds,
         },
         parsed.data,
-        clientIp ? createAuditFingerprint(clientIp) : undefined
+        createAuditFingerprint(clientIp)
       )
     );
   } catch (error) {

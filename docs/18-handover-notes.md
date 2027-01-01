@@ -10,15 +10,19 @@ The rest of `docs/` explains what the product is; this explains what will bite y
 
 ```bash
 npm install
-cp .env.example .env.local        # works as shipped; no edits needed for a first run
+cp .env.example .env              # works as shipped; no edits needed for a first run
 npm run db:test:up                # PostgreSQL 17 in Docker, data in tmpfs
 npm run prisma:migrate:deploy
 npm run seed:dev                  # a published offer you can find, book and complete
 npm run dev
 ```
 
-`seed:dev` prints the offer, the branch, and which car fits it. Add that car as a customer and
-you can walk the whole flow: book, check in, complete, dispute, settle, review. Without it the
+Use `.env`, not `.env.local`. Next.js reads both, but the Prisma CLI, `seed:dev` and
+`staff:provision` read only `.env`.
+
+`seed:dev` prints the offer, the branch, and which car fits it. The whole flow works through the
+API: book, check in, complete, dispute, settle, review. Some steps have no screen yet, notably
+signing up as a customer, adding a car, making a booking and handling disputes. Without the seed the
 database is empty and every feature built after the showcase looks broken, which is the single
 most misleading first hour this repository can give you.
 
@@ -32,7 +36,8 @@ Two runtime switches matter more than they look:
 - **`OFFER_PUBLICATION_ENABLED` + `OFFER_PUBLICATION_PILOT_CLUSTER`** — with either unset,
   discovery returns nothing and every customer surface reads as broken rather than gated.
   `.env.example` now turns both on for local development and says why. `seed:dev` refuses to run
-  while they are off rather than building a world you cannot see.
+  while they are off rather than building a world you cannot see. It also needs
+  `OFFER_EVIDENCE_PACKET_REPOSITORY_READY`, without which no offer can be approved.
 
 ---
 

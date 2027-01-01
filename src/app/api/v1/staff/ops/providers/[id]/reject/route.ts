@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { assertStaffPermission, AuthorizationError } from "@/lib/dal";
+import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { RejectProviderSchema } from "@/lib/provider/validation";
 import { rejectProvider, ProviderError } from "@/lib/provider/service";
 import { normalizeProviderDto } from "@/lib/provider/dto";
@@ -25,10 +26,7 @@ export async function POST(
       );
     }
 
-    const clientIp =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      undefined;
+    const clientIp = resolveClientIpFromHeaders(req.headers);
     const rejected = await rejectProvider(actor, id, parsed.data, clientIp);
     const dto = normalizeProviderDto(rejected);
 

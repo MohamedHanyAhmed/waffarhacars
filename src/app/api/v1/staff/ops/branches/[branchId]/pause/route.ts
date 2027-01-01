@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { assertStaffPermission, AuthorizationError } from "@/lib/dal";
+import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { getPrisma } from "@/lib/db";
 import { PauseBranchSchema } from "@/lib/provider/validation";
 import { pauseBranch, ProviderError } from "@/lib/provider/service";
@@ -38,10 +39,7 @@ export async function POST(
       );
     }
 
-    const clientIp =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      undefined;
+    const clientIp = resolveClientIpFromHeaders(req.headers);
     const paused = await pauseBranch(
       actor,
       branch.providerOrganizationId,

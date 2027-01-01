@@ -1,3 +1,5 @@
+// First, so .env is loaded before anything reads the environment. Real variables win.
+import "dotenv/config";
 import readline from "node:readline/promises";
 import { stdin as input, stderr } from "node:process";
 import {

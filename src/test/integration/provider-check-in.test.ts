@@ -66,6 +66,18 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
     expect(event.method).toBe("FALLBACK_CODE");
   });
 
+  it("refuses a fallback code for a booking that does not exist", async () => {
+    const { staff } = await arrival();
+
+    const { response, body } = await checkIn(staff.session, {
+      reservationId: crypto.randomUUID(),
+      fallbackCode: "000000",
+    });
+
+    expect(response.status).toBe(404);
+    expect(body.error).toBe("PASS_NOT_RECOGNISED");
+  });
+
   it("admits exactly one of two terminals scanning the same pass at once", async () => {
     const { staff, reservationId, payload } = await arrival();
 

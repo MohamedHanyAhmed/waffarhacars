@@ -18,6 +18,7 @@ import {
   type RejectProviderInput,
   type PauseProviderInput,
   type PauseBranchInput,
+  type SetBranchCapacityInput,
 } from "./validation";
 
 export class ProviderError extends Error {
@@ -316,6 +317,7 @@ export async function createBranchDraft(
           latitude: input.latitude,
           longitude: input.longitude,
           contactPhone: input.contactPhone,
+          concurrentCapacity: input.concurrentCapacity,
           operatingHours: input.operatingHours,
           status: "DRAFT",
           version: 1,
@@ -443,6 +445,7 @@ export async function updateBranchDraft(
           latitude: input.latitude,
           longitude: input.longitude,
           contactPhone: input.contactPhone,
+          concurrentCapacity: input.concurrentCapacity,
           operatingHours: input.operatingHours,
           version: { increment: 1 },
         },
@@ -1376,6 +1379,84 @@ export async function pauseBranch(
           action: "PAUSE_BRANCH",
           branchId: updated.id,
           reasonCode: input.reasonCode,
+        },
+      },
+      tx
+    );
+
+    return updated;
+  });
+}
+
+/**
+ * Operations changes how many cars a live branch takes at once.
+ *
+ * Sales sets the number on the draft, but a draft cannot be edited once approved, and a workshop
+ * that hires a mechanic should not need onboarding again. Bookings already made are kept even
+ * when the new number is lower; only new ones are measured against it.
+ */
+export async function setBranchCapacity(
+  actor: AuthorizedStaffContext,
+  providerId: string,
+  branchId: string,
+  input: SetBranchCapacityInput,
+  clientIp?: string
+) {
+  return getPrisma().$transaction(async (tx) => {
+    // Parent first, then branch: the same order booking takes, so the two cannot deadlock.
+    const [parent] = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id FROM provider_organizations WHERE id = ${providerId}::uuid FOR UPDATE
+    `;
+    if (!parent) {
+      throw new ProviderError(404, "PROVIDER_NOT_FOUND", "Provider organization not found.");
+    }
+
+    const [branch] = await tx.$queryRaw<
+      Array<{ status: BranchStatus; version: number; concurrentCapacity: number }>
+    >`
+      SELECT status, version, "concurrentCapacity"
+      FROM provider_branches
+      WHERE id = ${branchId}::uuid AND "providerOrganizationId" = ${providerId}::uuid
+      FOR UPDATE
+    `;
+    if (!branch) {
+      throw new ProviderError(
+        404,
+        "BRANCH_NOT_FOUND",
+        "Branch not found for the specified provider organization."
+      );
+    }
+    if (branch.status !== "ACTIVE" && branch.status !== "PAUSED") {
+      throw new ProviderError(
+        422,
+        "INVALID_STATE_TRANSITION",
+        `Capacity can only be changed on a live branch. Current status: ${branch.status}.`
+      );
+    }
+    if (branch.version !== input.expectedVersion) {
+      throw new ProviderError(
+        409,
+        "CONCURRENT_MODIFICATION",
+        "Branch was modified concurrently by another user. Please refresh and retry."
+      );
+    }
+
+    const updated = await tx.providerBranch.update({
+      where: { id: branchId },
+      data: { concurrentCapacity: input.concurrentCapacity, version: { increment: 1 } },
+    });
+
+    await logAuditEvent(
+      {
+        actorUserId: actor.userId,
+        eventType: "BRANCH_CAPACITY_CHANGED",
+        targetEntity: `provider_branch:${updated.id}`,
+        ipFingerprint: clientIp ? createAuditFingerprint(clientIp) : null,
+        metadata: {
+          action: "SET_BRANCH_CAPACITY",
+          branchId: updated.id,
+          previousCapacity: branch.concurrentCapacity,
+          newCapacity: updated.concurrentCapacity,
         },
       },
       tx

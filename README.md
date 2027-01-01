@@ -55,9 +55,11 @@ The MVP is release-ready only when a real customer can select a saved vehicle an
 
 ### Implementation status boundary
 
-This repository contains both a clickable demonstration and an incrementally built production-oriented application. Provider onboarding, staff identity, controlled service definitions, internal offer approval, explicit Operations publication, canonical vehicle/garage APIs and bounded fitment APIs are implemented. Anonymous offer browsing at `/customer/offers` and `/customer/offers/{offerId}` uses only the gated public offer/coverage APIs, separately from the showcase. It does not authenticate customers, manage their garage, check their own vehicle, reserve services or lock prices. Approval alone is **not publication**; none of these foundations is launch authorization. There is no production reservation, payment, redemption or commission accrual flow. The old demo screens and offers remain simulated and are not production records. See [anonymous discovery boundaries](docs/17-customer-anonymous-discovery.md).
+This repository contains both a clickable demonstration and an incrementally built production-oriented application. Provider onboarding, staff identity, controlled service definitions, internal offer approval, explicit Operations publication, canonical vehicle/garage APIs and bounded fitment APIs are implemented. Anonymous offer browsing at `/customer/offers` and `/customer/offers/{offerId}` uses only the gated public offer/coverage APIs, separately from the showcase. It does not authenticate customers, manage their garage, check their own vehicle, reserve services or lock prices. Approval alone is **not publication**; none of these foundations is launch authorization.
 
-The four broad service categories are seeded, but no service definitions, providers, prices or offers are seeded. Real offers must not be approved until the business designates a company-controlled evidence packet repository, Operations access, and named retrieval/retention owners. That remains an operational launch gate.
+Reservations, check-in passes, completion with a customer code, commission accrual, monthly settlement statements, no-show handling, disputes and verified reviews are implemented as APIs. Workshop check-in and completion, the customer's own reservations, missed arrivals, settlements and reviews also have screens; customer sign-up, adding a car, making a booking and handling disputes do not. Customers pay the workshop directly, so the application takes no payments. Production cannot start until an SMS provider is integrated. The old demo screens and offers remain simulated and are not production records. See [anonymous discovery boundaries](docs/17-customer-anonymous-discovery.md).
+
+The four broad service categories are seeded, but no service definitions, providers, prices or offers are seeded by the migrations. `npm run seed:dev` adds a synthetic set to a local database. Real offers must not be approved until the business designates a company-controlled evidence packet repository, Operations access, and named retrieval/retention owners. That remains an operational launch gate.
 
 ## Taking this over?
 
@@ -95,7 +97,7 @@ The clickable showcase is an interactive, responsive bilingual prototype demonst
 - **Deploy Migrations**: `npm run prisma:migrate:deploy` (executes declarative SQL migrations in production/CI via `DATABASE_DIRECT_URL`)
 - **Migration Status**: `npm run prisma:migrate:status` (inspects database schema vs migration ledger)
 - **Real PostgreSQL Integration Tests**: `npm run test:integration` (runs genuine Node.js integration tests against PostgreSQL 17)
-- **Better Auth Schema Generation**: `npm run auth:schema:generate` (generates Prisma schema models deterministically via pinned `auth@1.7.5` CLI)
+- **Better Auth Schema Generation**: `npm run auth:schema:generate` (generates Prisma schema models deterministically via the pinned `auth` CLI)
 - **Better Auth Schema Drift Check**: `npm run auth:schema:check` (verifies zero schema drift against committed `prisma/schema.prisma`)
 - **Liveness Probe**: `GET /api/live` (returns HTTP 200 `{ "status": "ok" }` with `Cache-Control: no-store`)
 - **Readiness Probe**: `GET /api/ready` (returns HTTP 200 `{ "status": "ready" }` or HTTP 503 `{ "status": "unavailable" }`)
@@ -138,6 +140,8 @@ npm run verify
 ```
 
 ### Running the Application
+
+Copy `.env.example` to `.env` first; [docs/18-handover-notes.md](docs/18-handover-notes.md) has the full first-run steps.
 
 ```bash
 # Development mode with hot reload

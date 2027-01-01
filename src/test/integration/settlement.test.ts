@@ -284,6 +284,11 @@ describe("Settlement statements through real routes and PostgreSQL", () => {
     });
     expect(stored.status).toBe("SETTLED");
     expect(stored.settledAt).not.toBeNull();
+    // No payment will ever arrive to settle the job itself, so issuing the statement does.
+    const accrual = await db.commissionAccrual.findUniqueOrThrow({
+      where: { reservationId: visit.reservationId },
+    });
+    expect(accrual.status).toBe("SETTLED");
 
     const attempt = await pay(officer.session, body.settlementBatchId, "1", 1);
     expect(attempt.response.status).toBe(409);

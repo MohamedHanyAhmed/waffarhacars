@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { assertStaffPermission, AuthorizationError } from "@/lib/dal";
+import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { getPrisma } from "@/lib/db";
 import { UpdateProviderDraftSchema } from "@/lib/provider/validation";
 import { updateProviderDraft, ProviderError } from "@/lib/provider/service";
@@ -62,10 +63,7 @@ export async function PATCH(
       );
     }
 
-    const clientIp =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      undefined;
+    const clientIp = resolveClientIpFromHeaders(req.headers);
     const updated = await updateProviderDraft(actor, id, parsed.data, clientIp);
     const dto = normalizeProviderDto(updated);
 
