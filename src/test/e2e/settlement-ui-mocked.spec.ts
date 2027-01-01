@@ -301,6 +301,34 @@ test.describe("Finance settlement console UI contract", () => {
   });
 });
 
+test.describe("Carried credit on a statement", () => {
+  test("names the part of a credit that reverses an earlier, closed statement", async ({
+    page,
+  }) => {
+    await mockProviders(page);
+    await mockList(page, 200, { batches: [summary({ adjustmentAmountMinor: "2500" })] });
+    await mockDetail(page, detail({ adjustmentAmountMinor: "2500", carriedCreditMinor: "2500" }));
+    await page.goto("/staff/finance/settlements");
+    await page.locator('[data-testid="settlement-open"]').first().click();
+
+    const carried = page.locator('[data-testid="settlement-carried-credit"]');
+    await expect(carried).toBeVisible();
+    await expect(carried).toContainText("25.00");
+  });
+
+  test("shows no carried line when the credit is a reversal of this period's own work", async ({
+    page,
+  }) => {
+    await mockProviders(page);
+    await mockList(page, 200, { batches: [summary({ adjustmentAmountMinor: "2500" })] });
+    await mockDetail(page, detail({ adjustmentAmountMinor: "2500", carriedCreditMinor: "0" }));
+    await page.goto("/staff/finance/settlements");
+    await page.locator('[data-testid="settlement-open"]').first().click();
+
+    await expect(page.locator('[data-testid="settlement-carried-credit"]')).toHaveCount(0);
+  });
+});
+
 test.describe("Workshop statement UI contract", () => {
   async function mockOwn(page: Page, status: number, body: unknown) {
     await page.route("**/api/v1/provider/statements", async (route) => {
@@ -317,6 +345,37 @@ test.describe("Workshop statement UI contract", () => {
 
     await expect(page.locator('[data-testid="statements-outstanding"]')).toContainText("96.00");
     await expect(page.locator('[data-testid="statement-row"]')).toHaveCount(1);
+  });
+
+  test("tells the workshop about a credit it is owed but has not been given", async ({ page }) => {
+    // The case this panel exists for: a job reversed after its statement closed, where the
+    // period since has not charged enough to absorb the credit. Before it, the workshop was
+    // short with nothing on any screen to say so.
+    await mockOwn(page, 200, {
+      statements: [summary()],
+      totalOutstandingMinor: "9600",
+      pendingCreditMinor: "2500",
+    });
+    await page.goto("/provider/statements");
+
+    const pending = page.locator('[data-testid="statements-pending-credit"]');
+    await expect(pending).toBeVisible();
+    await expect(pending).toContainText("25.00");
+    await expect(pending).toContainText(/next statement/i);
+  });
+
+  test("shows no credit panel when nothing is owed back, which is the normal case", async ({
+    page,
+  }) => {
+    await mockOwn(page, 200, {
+      statements: [summary()],
+      totalOutstandingMinor: "9600",
+      pendingCreditMinor: "0",
+    });
+    await page.goto("/provider/statements");
+
+    await expect(page.locator('[data-testid="statements-outstanding"]')).toBeVisible();
+    await expect(page.locator('[data-testid="statements-pending-credit"]')).toHaveCount(0);
   });
 
   test("says plainly when nothing has been billed yet", async ({ page }) => {

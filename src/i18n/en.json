@@ -400,7 +400,9 @@
         "ISSUED": "Unpaid",
         "PARTIALLY_PAID": "Part paid",
         "SETTLED": "Paid"
-      }
+      },
+      "pendingCredit": "Credit owed to you",
+      "pendingCreditNote": "From a job reversed after its statement had closed. It will be applied to your next statement."
     }
   },
   "completed": {
@@ -1267,7 +1269,9 @@
         "ISSUED": "Unpaid",
         "PARTIALLY_PAID": "Part paid",
         "SETTLED": "Paid"
-      }
+      },
+      "carriedCredit": "Credit carried from earlier periods",
+      "pendingCredit": "Credit still owed to this workshop"
     }
   }
 }

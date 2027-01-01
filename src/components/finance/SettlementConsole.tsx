@@ -19,6 +19,7 @@ type BatchSummary = {
   currency: string;
   grossAmountMinor: string;
   adjustmentAmountMinor: string;
+  carriedCreditMinor?: string;
   netAmountMinor: string;
   paidAmountMinor: string;
   outstandingMinor: string;
@@ -36,6 +37,7 @@ type LineItem = {
   currency: string;
   grossAmountMinor: string;
   adjustmentAmountMinor: string;
+  carriedCreditMinor?: string;
   netAmountMinor: string;
   rateBps: number;
   accruedAt: string;
@@ -511,6 +513,15 @@ export function SettlementConsole() {
                 {money(openBatch.adjustmentAmountMinor, openBatch.currency)} ·{" "}
                 {t("finance.settlement.net")} {money(openBatch.netAmountMinor, openBatch.currency)}
               </p>
+              {/* Shown only when some of the credit belongs to a job billed on an earlier,
+                  closed statement, so the figure is not mistaken for a reversal of this
+                  period's own work. */}
+              {openBatch.carriedCreditMinor && openBatch.carriedCreditMinor !== "0" && (
+                <p className="text-xs text-amber-800 mt-1" data-testid="settlement-carried-credit">
+                  {t("finance.settlement.carriedCredit")}{" "}
+                  {money(openBatch.carriedCreditMinor, openBatch.currency)}
+                </p>
+              )}
             </div>
             <button
               type="button"

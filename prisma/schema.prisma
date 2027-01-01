@@ -943,8 +943,20 @@ model CommissionAdjustment {
   createdByUserId        String                   @db.Uuid
   createdByUser          User                     @relation("CommissionAdjustmentAuthor", fields: [createdByUserId], references: [id], onDelete: Restrict)
   createdAt              DateTime                 @default(now())
+  // Which statement accounted for this credit, and when. Null means it has not been accounted
+  // for yet and is owed to the workshop on a future statement.
+  //
+  // This is the fact the table was missing. Without it there was no way to ask whether a credit
+  // had been given back, so a credit raised after its accrual was billed was netted by nothing
+  // and reported by nothing: correct in this table, absent from every statement. The money
+  // fields above stay immutable -- this records only where the credit was accounted.
+  settlementBatchId      String?                  @db.Uuid
+  settlementBatch        SettlementBatch?         @relation(fields: [settlementBatchId], references: [id], onDelete: Restrict)
+  creditedAt             DateTime?
 
   @@index([providerOrganizationId, kind, createdAt])
+  // The carry-forward queue: unaccounted credits for a provider, oldest first.
+  @@index([providerOrganizationId, settlementBatchId, createdAt])
   @@map("commission_adjustments")
 }
 
@@ -964,27 +976,33 @@ model SettlementBatch {
   // Period bounds are stored as resolved UTC instants rather than recomputed on read, because
   // the Cairo offset moves twice a year and a statement must still mean, years later, exactly
   // the window it was issued for.
-  id                     String                @id @default(uuid()) @db.Uuid
-  providerOrganizationId String                @db.Uuid
-  providerOrganization   ProviderOrganization  @relation(fields: [providerOrganizationId], references: [id], onDelete: Restrict)
+  id                     String                 @id @default(uuid()) @db.Uuid
+  providerOrganizationId String                 @db.Uuid
+  providerOrganization   ProviderOrganization   @relation(fields: [providerOrganizationId], references: [id], onDelete: Restrict)
   periodYear             Int
   periodMonth            Int
-  periodLabel            String                @db.VarChar(7)
+  periodLabel            String                 @db.VarChar(7)
   periodStartAt          DateTime
   periodEndAt            DateTime
-  currency               String                @db.Char(3)
+  currency               String                 @db.Char(3)
   grossAmountMinor       BigInt
-  adjustmentAmountMinor  BigInt                @default(0)
+  adjustmentAmountMinor  BigInt                 @default(0)
+  // The part of adjustmentAmountMinor that is a credit carried from an earlier period rather
+  // than a reversal of one of this statement's own lines. Held separately because the totals
+  // reconciliation compares the batch against its line items, and a carried credit belongs to
+  // no line here: the job it reverses was billed on a statement that is already closed.
+  carriedCreditMinor     BigInt                 @default(0)
   netAmountMinor         BigInt
-  paidAmountMinor        BigInt                @default(0)
+  paidAmountMinor        BigInt                 @default(0)
   lineItemCount          Int
-  status                 SettlementBatchStatus @default(ISSUED)
-  generatedByUserId      String                @db.Uuid
-  generatedByUser        User                  @relation("SettlementGeneratedBy", fields: [generatedByUserId], references: [id], onDelete: Restrict)
-  generatedAt            DateTime              @default(now())
+  status                 SettlementBatchStatus  @default(ISSUED)
+  generatedByUserId      String                 @db.Uuid
+  generatedByUser        User                   @relation("SettlementGeneratedBy", fields: [generatedByUserId], references: [id], onDelete: Restrict)
+  generatedAt            DateTime               @default(now())
   settledAt              DateTime?
-  version                Int                   @default(1)
+  version                Int                    @default(1)
   lineItems              SettlementLineItem[]
+  creditsApplied         CommissionAdjustment[]
   payments               SettlementPayment[]
 
   @@unique([providerOrganizationId, periodYear, periodMonth])

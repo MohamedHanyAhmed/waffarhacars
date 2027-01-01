@@ -6,6 +6,7 @@ import { logAuditEvent } from "@/lib/dal";
 import { SettlementError } from "@/lib/settlement/error";
 import { netLine, toMinorUnits } from "@/lib/settlement/netting";
 import { cairoMonthBounds, isPeriodClosed, periodLabel } from "@/lib/settlement/period";
+import { allocateCredits } from "@/lib/settlement/carry";
 
 export const GenerateBatchSchema = z
   .object({
@@ -111,6 +112,7 @@ export async function generateBatch(
         LEFT JOIN (
           SELECT "reservationId", SUM("amountMinor")::bigint AS total
           FROM commission_adjustments
+          WHERE "settlementBatchId" IS NULL
           GROUP BY "reservationId"
         ) adj ON adj."reservationId" = a."reservationId"
         WHERE a."providerOrganizationId" = ${providerOrganizationId}::uuid
@@ -147,10 +149,29 @@ export async function generateBatch(
       }));
 
       const grossAmountMinor = lines.reduce((sum, line) => sum + line.grossAmountMinor, 0n);
-      const adjustmentAmountMinor = lines.reduce(
-        (sum, line) => sum + line.adjustmentAmountMinor,
-        0n
-      );
+      const lineAdjustmentMinor = lines.reduce((sum, line) => sum + line.adjustmentAmountMinor, 0n);
+
+      // Credits against jobs that were billed on a statement already closed. Their own statement
+      // cannot be reopened, and the unique reservation on settlement_line_items means they
+      // cannot be billed again as a line, so they are given back here or they are given back
+      // nowhere. Before this they were given back nowhere.
+      const pending = await tx.$queryRaw<Array<{ id: string; amountMinor: unknown }>>`
+        SELECT adj.id, adj."amountMinor"
+        FROM commission_adjustments adj
+        JOIN settlement_line_items li ON li."reservationId" = adj."reservationId"
+        WHERE adj."providerOrganizationId" = ${providerOrganizationId}::uuid
+          AND adj."settlementBatchId" IS NULL
+          AND adj."currency" = ${currency}
+        ORDER BY adj."createdAt" ASC, adj.id ASC
+      `;
+
+      const carried = allocateCredits({
+        grossAmountMinor,
+        lineAdjustmentMinor,
+        pending,
+      });
+
+      const adjustmentAmountMinor = lineAdjustmentMinor + carried.appliedMinor;
       const netAmountMinor = grossAmountMinor - adjustmentAmountMinor;
 
       const batch = await tx.settlementBatch.create({
@@ -164,6 +185,7 @@ export async function generateBatch(
           currency,
           grossAmountMinor,
           adjustmentAmountMinor,
+          carriedCreditMinor: carried.appliedMinor,
           netAmountMinor,
           lineItemCount: lines.length,
           // A month whose every job was reversed owes nothing, so it is square the moment it is
@@ -180,6 +202,39 @@ export async function generateBatch(
         data: lines.map((line) => ({ ...line, settlementBatchId: batch.id })),
       });
 
+      // Every credit this statement accounts for is stamped with it: the ones carried from
+      // earlier periods, and the ones netted inline against this statement's own lines. The
+      // stamp is what lets anyone ask later whether a credit was ever given back, which is the
+      // question that could not be asked before.
+      const accountedCreditIds = [
+        ...carried.appliedIds,
+        ...(
+          await tx.commissionAdjustment.findMany({
+            where: {
+              providerOrganizationId,
+              settlementBatchId: null,
+              reservationId: { in: lines.map((line) => line.reservationId) },
+            },
+            select: { id: true },
+          })
+        ).map((row) => row.id),
+      ];
+      if (accountedCreditIds.length > 0) {
+        const stamped = await tx.commissionAdjustment.updateMany({
+          // settlementBatchId stays in the filter: two concurrent generations must not both
+          // claim the same credit, and the row lock alone does not span providers.
+          where: { id: { in: accountedCreditIds }, settlementBatchId: null },
+          data: { settlementBatchId: batch.id, creditedAt: now },
+        });
+        if (stamped.count !== accountedCreditIds.length) {
+          throw new SettlementError(
+            409,
+            "CREDIT_ALREADY_ACCOUNTED",
+            "A credit on this statement was accounted for by another statement. Nothing was billed."
+          );
+        }
+      }
+
       // The totals are read back from the rows that were written, not trusted from the
       // variables that wrote them. A statement whose total disagrees with its own lines is the
       // one error a workshop will certainly find.
@@ -191,7 +246,8 @@ export async function generateBatch(
       if (
         written._count !== lines.length ||
         written._sum.grossAmountMinor !== grossAmountMinor ||
-        written._sum.adjustmentAmountMinor !== adjustmentAmountMinor ||
+        (written._sum.adjustmentAmountMinor ?? 0n) + carried.appliedMinor !==
+          adjustmentAmountMinor ||
         written._sum.netAmountMinor !== netAmountMinor
       ) {
         throw new SettlementError(
@@ -236,6 +292,11 @@ export async function generateBatch(
         adjustmentAmountMinor: adjustmentAmountMinor.toString(),
         netAmountMinor: netAmountMinor.toString(),
         lineItemCount: lines.length,
+        carriedCreditMinor: carried.appliedMinor.toString(),
+        // Credits this statement could not give back, because doing so would have made it
+        // negative. Still owed, carried to the next statement, and reported here rather than
+        // left for somebody to notice.
+        pendingCreditMinor: carried.remainingMinor.toString(),
         // Not a failure, but finance should see it: these are jobs on no statement at all.
         unbilledBeforePeriod: Number(toMinorUnits(unbilledBeforePeriod[0]?.count)),
       };
