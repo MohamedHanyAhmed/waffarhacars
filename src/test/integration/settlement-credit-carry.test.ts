@@ -8,12 +8,17 @@ import { GET as providerStatementsRoute } from "@/app/api/v1/provider/statements
 import { cairoMonthBounds } from "@/lib/settlement/period";
 import {
   CUSTOMER_PRICE_MINOR,
-  checkedIn,
+  book,
+  checkIn,
+  expectStaff,
+  fixture,
   identity,
+  openPassWindow,
   request,
   revealCompletionCode,
   setupIntegrationWorld,
   teardownIntegrationWorld,
+  type Fixture,
 } from "./helpers/reservation-world";
 
 /**
@@ -32,21 +37,65 @@ const SECOND_MONTH = 7;
 beforeAll(setupIntegrationWorld, 240_000);
 afterAll(teardownIntegrationWorld, 120_000);
 
-async function completeJob(options: Parameters<typeof checkedIn>[0] = {}) {
-  const visit = await checkedIn(options);
-  const revealed = await revealCompletionCode(visit.f, visit.reservationId);
+/**
+ * A second car for the same customer.
+ *
+ * Both jobs in these tests must belong to one workshop, and each fixture builds its own, so
+ * they cannot be two fixtures. Moving a job between providers afterwards is not an option
+ * either: `reservations_branchId_providerOrganizationId_fkey` is a composite foreign key
+ * declared in raw SQL, so a reservation's branch and provider must agree, and a reassignment
+ * that changed only the provider is refused by the database. Two cars, one customer, one
+ * workshop is what the schema actually allows -- and it is also what really happens.
+ */
+async function secondCar(f: Fixture) {
+  const first = await getPrisma().customerVehicle.findUniqueOrThrow({
+    where: { id: f.vehicleId },
+    select: {
+      ownerUserId: true,
+      customerProfileId: true,
+      makeId: true,
+      modelId: true,
+      modelYear: true,
+    },
+  });
+  const car = await getPrisma().customerVehicle.create({ data: first, select: { id: true } });
+  return car.id;
+}
+
+/** One job, booked and finished for real, on a fixture that already exists. */
+async function finishJob(f: Fixture, staffSession: string, customerVehicleId: string) {
+  const booked = await book(f, { customerVehicleId });
+  expect(booked.response.status).toBe(201);
+  const reservationId = booked.body.reservationId as string;
+
+  await openPassWindow(reservationId);
+  const arrived = await checkIn(staffSession, { passPayload: booked.body.pass.payload });
+  expect(arrived.response.status).toBe(200);
+
+  const revealed = await revealCompletionCode(f, reservationId);
   expect(revealed.response.status).toBe(201);
-  const response = await completeRoute(
-    request("/api/v1/provider/complete", "POST", visit.staff.session, {
+  const done = await completeRoute(
+    request("/api/v1/provider/complete", "POST", staffSession, {
       commandId: crypto.randomUUID(),
-      reservationId: visit.reservationId,
+      reservationId,
       confirmationCode: revealed.body.completionCode.code,
       expectedVersion: 2,
       amountPaidMinor: CUSTOMER_PRICE_MINOR.toString(),
     })
   );
-  expect(response.status).toBe(200);
-  return visit;
+  expect(done.status).toBe(200);
+  return reservationId;
+}
+
+/** A workshop with two finished jobs: one billed in June, one available for July. */
+async function workshopWithTwoJobs() {
+  const f = await fixture();
+  const staff = await expectStaff(f);
+  const june = await finishJob(f, staff.session, f.vehicleId);
+  const july = await finishJob(f, staff.session, await secondCar(f));
+  await accrueIn(june, FIRST_YEAR, FIRST_MONTH);
+  await accrueIn(july, FIRST_YEAR, SECOND_MONTH);
+  return { f, staff, june, july };
 }
 
 async function accrueIn(reservationId: string, year: number, month: number) {
@@ -91,75 +140,46 @@ async function reverse(reservationId: string, providerId: string, userId: string
   });
 }
 
-/**
- * Puts a second month's job under the same workshop as the first.
- *
- * Each fixture builds its own provider, so two jobs are otherwise two workshops and a credit
- * from one could never meet a statement of the other. Only the owner moves; the accrual's
- * amount, rate and date are untouched. The reservation is moved with it so the two cannot
- * disagree about whose job it was -- there is no composite key forcing that, only the reader.
- */
-async function reassignTo(reservationId: string, providerId: string) {
-  await getPrisma().reservation.update({
-    where: { id: reservationId },
-    data: { providerOrganizationId: providerId },
-  });
-  await getPrisma().commissionAccrual.update({
-    where: { reservationId },
-    data: { providerOrganizationId: providerId },
-  });
-}
-
 describe("A credit raised after its statement closed", () => {
   it("is carried onto the next statement instead of vanishing", async () => {
-    const june = await completeJob();
-    const providerId = june.f.providerId;
-    const ops = june.f.ops;
-    await accrueIn(june.reservationId, FIRST_YEAR, FIRST_MONTH);
-
+    const { f, staff, june } = await workshopWithTwoJobs();
     const finance = await identity("FINANCE_OFFICER");
-    const first = await generate(finance.session, providerId, FIRST_MONTH);
+
+    const first = await generate(finance.session, f.providerId, FIRST_MONTH);
     expect(first.response.status).toBe(201);
     expect(first.body.carriedCreditMinor).toBe("0");
     const billedGross = BigInt(first.body.grossAmountMinor);
     expect(billedGross).toBeGreaterThan(0n);
 
-    // The job is now on a closed statement. The reversal arrives afterwards.
-    const credit = await reverse(june.reservationId, providerId, ops.id, billedGross);
+    // June's job is now on a closed statement. The reversal arrives afterwards.
+    const credit = await reverse(june, f.providerId, f.ops.id, billedGross);
     expect(credit.settlementBatchId).toBeNull();
 
     // Before this change the money stopped here. The workshop must be told it is owed.
     const own = await providerStatementsRoute(
-      request("/api/v1/provider/statements", "GET", june.staff.session)
+      request("/api/v1/provider/statements", "GET", staff.session)
     );
     const ownBody = await own.json();
     expect(own.status).toBe(200);
     expect(BigInt(ownBody.pendingCreditMinor)).toBe(billedGross);
 
-    // July has its own job, large enough to absorb the credit.
-    const july = await completeJob();
-    await reassignTo(july.reservationId, providerId);
-    await accrueIn(july.reservationId, FIRST_YEAR, SECOND_MONTH);
-
-    const second = await generate(finance.session, providerId, SECOND_MONTH);
+    const second = await generate(finance.session, f.providerId, SECOND_MONTH);
     expect(second.response.status).toBe(201);
-    // The credit is given back on this statement.
     expect(BigInt(second.body.carriedCreditMinor)).toBe(billedGross);
     expect(second.body.pendingCreditMinor).toBe("0");
     expect(BigInt(second.body.netAmountMinor)).toBe(
       BigInt(second.body.grossAmountMinor) - billedGross
     );
 
-    // And it is stamped, so nothing can give it back twice.
+    // Stamped, so nothing can give it back twice.
     const stamped = await getPrisma().commissionAdjustment.findUniqueOrThrow({
       where: { id: credit.id },
     });
     expect(stamped.settlementBatchId).toBe(second.body.settlementBatchId);
     expect(stamped.creditedAt).not.toBeNull();
 
-    // Nothing is owed any more.
     const after = await providerStatementsRoute(
-      request("/api/v1/provider/statements", "GET", june.staff.session)
+      request("/api/v1/provider/statements", "GET", staff.session)
     );
     expect((await after.json()).pendingCreditMinor).toBe("0");
 
@@ -174,34 +194,22 @@ describe("A credit raised after its statement closed", () => {
   });
 
   it("waits, visibly, when the next statement is too small to absorb it", async () => {
-    const june = await completeJob();
-    const providerId = june.f.providerId;
-    await accrueIn(june.reservationId, FIRST_YEAR, FIRST_MONTH);
-
+    const { f, june } = await workshopWithTwoJobs();
     const finance = await identity("FINANCE_OFFICER");
-    const first = await generate(finance.session, providerId, FIRST_MONTH);
+
+    const first = await generate(finance.session, f.providerId, FIRST_MONTH);
     expect(first.response.status).toBe(201);
-    const billedGross = BigInt(first.body.grossAmountMinor);
+    const huge = BigInt(first.body.grossAmountMinor) * 1000n;
 
-    // A credit far larger than anything the next period will charge.
-    const credit = await reverse(
-      june.reservationId,
-      providerId,
-      june.f.ops.id,
-      billedGross * 1000n
-    );
+    const credit = await reverse(june, f.providerId, f.ops.id, huge);
 
-    const july = await completeJob();
-    await reassignTo(july.reservationId, providerId);
-    await accrueIn(july.reservationId, FIRST_YEAR, SECOND_MONTH);
-
-    const second = await generate(finance.session, providerId, SECOND_MONTH);
+    const second = await generate(finance.session, f.providerId, SECOND_MONTH);
     expect(second.response.status).toBe(201);
     // Applying it would have made the statement negative, which the database forbids outright.
     expect(second.body.carriedCreditMinor).toBe("0");
     expect(BigInt(second.body.netAmountMinor)).toBeGreaterThan(0n);
     // So it is still owed, and says so.
-    expect(BigInt(second.body.pendingCreditMinor)).toBe(billedGross * 1000n);
+    expect(BigInt(second.body.pendingCreditMinor)).toBe(huge);
 
     const stillPending = await getPrisma().commissionAdjustment.findUniqueOrThrow({
       where: { id: credit.id },
@@ -213,31 +221,23 @@ describe("A credit raised after its statement closed", () => {
   it("never counts a credit twice, inline and then carried", async () => {
     // A reversal raised before billing is netted against its own line. It must not then be
     // picked up again as a carried credit on the following statement.
-    const june = await completeJob();
-    const providerId = june.f.providerId;
-    await accrueIn(june.reservationId, FIRST_YEAR, FIRST_MONTH);
-
-    const half = CUSTOMER_PRICE_MINOR / 100n;
-    const credit = await reverse(june.reservationId, providerId, june.f.ops.id, half);
-
+    const { f, june } = await workshopWithTwoJobs();
     const finance = await identity("FINANCE_OFFICER");
-    const first = await generate(finance.session, providerId, FIRST_MONTH);
+
+    const part = CUSTOMER_PRICE_MINOR / 100n;
+    const credit = await reverse(june, f.providerId, f.ops.id, part);
+
+    const first = await generate(finance.session, f.providerId, FIRST_MONTH);
     expect(first.response.status).toBe(201);
-    // Netted inline, against the line for its own job.
-    expect(BigInt(first.body.adjustmentAmountMinor)).toBe(half);
+    expect(BigInt(first.body.adjustmentAmountMinor)).toBe(part);
     expect(first.body.carriedCreditMinor).toBe("0");
 
-    // And stamped to that statement, so it is accounted for exactly once.
     const stamped = await getPrisma().commissionAdjustment.findUniqueOrThrow({
       where: { id: credit.id },
     });
     expect(stamped.settlementBatchId).toBe(first.body.settlementBatchId);
 
-    const july = await completeJob();
-    await reassignTo(july.reservationId, providerId);
-    await accrueIn(july.reservationId, FIRST_YEAR, SECOND_MONTH);
-
-    const second = await generate(finance.session, providerId, SECOND_MONTH);
+    const second = await generate(finance.session, f.providerId, SECOND_MONTH);
     expect(second.response.status).toBe(201);
     expect(second.body.carriedCreditMinor).toBe("0");
     expect(second.body.pendingCreditMinor).toBe("0");
@@ -245,10 +245,10 @@ describe("A credit raised after its statement closed", () => {
   });
 
   it("keeps the database's own guarantee that a credit is accounted for or it is not", async () => {
-    const june = await completeJob();
-    const credit = await reverse(june.reservationId, june.f.providerId, june.f.ops.id, 500n);
+    const { f, june } = await workshopWithTwoJobs();
+    const credit = await reverse(june, f.providerId, f.ops.id, 500n);
 
-    // A batch id with no date, or a date with no batch, would be a moderation of the books
+    // A batch id with no date, or a date with no batch, would be a change to the books that
     // nobody could audit. The CHECK refuses both halves.
     await expect(
       getPrisma().commissionAdjustment.update({
