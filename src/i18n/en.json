@@ -481,6 +481,8 @@
       "reportedLabel": "Reported:",
       "eligible": "Ready to decide",
       "graceUntil": "Grace period until",
+      "notAwaiting": "The customer has since arrived or cancelled",
+      "closedNotice": "Report closed. The booking is unchanged.",
       "markCta": "Confirm no-show",
       "dismissCta": "Dismiss report",
       "confirmExplainer": "This ends the booking and revokes the customer's discount pass. It cannot be undone.",

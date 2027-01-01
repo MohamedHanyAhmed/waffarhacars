@@ -125,7 +125,9 @@ export function ArrivalFailureQueue() {
         setNotice(
           outcome === "CONFIRMED_NO_SHOW"
             ? t("ops.noShow.confirmedNotice")
-            : t("ops.noShow.dismissedNotice")
+            : entry.reservation.status === "CONFIRMED"
+              ? t("ops.noShow.dismissedNotice")
+              : t("ops.noShow.closedNotice")
         );
         setConfirming(null);
         setRefreshTrigger((previous) => previous + 1);
@@ -227,7 +229,14 @@ export function ArrivalFailureQueue() {
                   </p>
                 </div>
 
-                {entry.eligibleNow ? (
+                {entry.reservation.status !== "CONFIRMED" ? (
+                  <span
+                    className="text-[11px] font-bold text-slate-700 bg-slate-100 rounded-full px-2.5 py-1"
+                    data-testid="queue-not-awaiting"
+                  >
+                    {t("ops.noShow.notAwaiting")}
+                  </span>
+                ) : entry.eligibleNow ? (
                   <span
                     className="text-[11px] font-bold text-slate-700 bg-slate-100 rounded-full px-2.5 py-1"
                     data-testid="queue-eligible"

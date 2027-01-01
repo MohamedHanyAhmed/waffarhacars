@@ -71,6 +71,7 @@ export const SECURITY_AUDIT_EVENT_TYPES = [
   "ARRIVAL_FAILURE_REPORTED",
   "ARRIVAL_FAILURE_RESOLVED",
   "DISPUTE_COMPLAINT_FILED",
+  "DISPUTE_COMPLAINTS_DISMISSED",
   "DISPUTE_OPENED",
   "DISPUTE_RESOLVED",
   "SETTLEMENT_BATCH_GENERATED",
@@ -538,6 +539,11 @@ const DisputeOpenedMetadataSchema = z.object({
   complaintCount: z.number().int().min(1),
 });
 
+const DisputeComplaintsDismissedMetadataSchema = z.object({
+  reservationId: z.string().uuid(),
+  complaintCount: z.number().int().min(1),
+});
+
 const DisputeResolvedMetadataSchema = z.object({
   reservationId: z.string().uuid(),
   outcome: z.enum(["RESOLVED_COMPLETED", "RESOLVED_CANCELLED"]),
@@ -645,6 +651,7 @@ const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
 
   // Disputes
   DISPUTE_COMPLAINT_FILED: DisputeComplaintFiledMetadataSchema,
+  DISPUTE_COMPLAINTS_DISMISSED: DisputeComplaintsDismissedMetadataSchema,
   DISPUTE_OPENED: DisputeOpenedMetadataSchema,
   DISPUTE_RESOLVED: DisputeResolvedMetadataSchema,
 
