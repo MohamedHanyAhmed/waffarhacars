@@ -18,6 +18,7 @@
     "auth:cleanup": "node scripts/cleanup-auth.mjs",
     "audit:full:gate": "node scripts/check-full-audit.mjs",
     "staff:provision": "tsx scripts/provision-staff.ts",
+    "seed:dev": "tsx scripts/seed-dev.ts",
     "db:test:up": "docker compose -f docker-compose.test.yml up -d --wait",
     "db:test:down": "docker compose -f docker-compose.test.yml down -v",
     "format:check": "prettier --check .",
