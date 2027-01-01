@@ -15,6 +15,11 @@ export const OpenDisputeSchema = z
   .strict();
 export type OpenDisputeInput = z.infer<typeof OpenDisputeSchema>;
 
+export const DismissComplaintsSchema = z
+  .object({ expectedVersion: z.number().int().min(1) })
+  .strict();
+export type DismissComplaintsInput = z.infer<typeof DismissComplaintsSchema>;
+
 export const ResolveDisputeSchema = z
   .object({
     expectedVersion: z.number().int().min(1),
@@ -150,6 +155,80 @@ export async function openDispute(
         status: updated.status,
         version: updated.version,
         complaintCount: complaints.length,
+      };
+    },
+    { timeout: 15_000 }
+  );
+}
+
+/**
+ * Operations closes the pending complaints about a visit without opening a dispute.
+ *
+ * A dispute can only begin while the car is at the workshop, so once the visit completes or is
+ * cancelled this is the only way a pending complaint leaves the queue. It is a decision someone
+ * makes and is named for, never a side effect of completing: clearing complaints automatically
+ * would let a workshop bury one by finishing the job. The reservation and the ledger are not
+ * touched, and the complaints stay on file.
+ */
+export async function dismissComplaints(
+  actor: { userId: string },
+  reservationId: string,
+  input: DismissComplaintsInput,
+  ipFingerprint?: string
+) {
+  const prisma = getPrisma();
+
+  return prisma.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT set_config('lock_timeout', '3000ms', true)`;
+
+      const [reservation] = await tx.$queryRaw<
+        Array<{ id: string; status: ReservationStatus; version: number }>
+      >`
+        SELECT id, status, version FROM reservations WHERE id = ${reservationId}::uuid
+        FOR UPDATE
+      `;
+      if (!reservation) {
+        throw new ReservationError(404, "RESERVATION_NOT_FOUND", "Reservation not found.");
+      }
+      if (reservation.version !== input.expectedVersion) {
+        throw new ReservationError(
+          409,
+          "VERSION_CONFLICT",
+          "This reservation changed; reload and try again."
+        );
+      }
+
+      const now = new Date();
+      const dismissed = await tx.disputeComplaint.updateMany({
+        where: { reservationId: reservation.id, status: "PENDING" },
+        data: { status: "DISMISSED", reviewedAt: now, reviewedByUserId: actor.userId },
+      });
+      if (dismissed.count === 0) {
+        throw new ReservationError(
+          409,
+          "NO_COMPLAINT_ON_FILE",
+          "No complaint about this visit is awaiting a decision."
+        );
+      }
+
+      await logAuditEvent(
+        {
+          actorUserId: actor.userId,
+          eventType: "DISPUTE_COMPLAINTS_DISMISSED",
+          targetEntity: `reservation:${reservation.id}`,
+          ipFingerprint,
+          metadata: { reservationId: reservation.id, complaintCount: dismissed.count },
+        },
+        tx
+      );
+
+      return {
+        reservationId: reservation.id,
+        status: reservation.status,
+        version: reservation.version,
+        complaintCount: dismissed.count,
+        dismissedAt: now.toISOString(),
       };
     },
     { timeout: 15_000 }

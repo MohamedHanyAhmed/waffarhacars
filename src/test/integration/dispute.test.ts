@@ -5,12 +5,16 @@ import { POST as customerComplaintRoute } from "@/app/api/v1/reservations/[reser
 import { POST as providerComplaintRoute } from "@/app/api/v1/provider/complaints/route";
 import { GET as queueRoute } from "@/app/api/v1/staff/disputes/route";
 import { POST as openRoute } from "@/app/api/v1/staff/reservations/[reservationId]/dispute/route";
+import { POST as dismissRoute } from "@/app/api/v1/staff/reservations/[reservationId]/dispute/dismiss/route";
+import { POST as completeRoute } from "@/app/api/v1/provider/complete/route";
 import { POST as resolveRoute } from "@/app/api/v1/staff/reservations/[reservationId]/dispute/resolve/route";
 import {
+  CUSTOMER_PRICE_MINOR,
   checkedIn,
   expectStaff,
   fixture,
   request,
+  revealCompletionCode,
   setupIntegrationWorld,
   teardownIntegrationWorld,
 } from "./helpers/reservation-world";
@@ -57,6 +61,16 @@ async function providerComplains(
 async function open(session: string | undefined, reservationId: string, expectedVersion = 2) {
   const response = await openRoute(
     request(`/api/v1/staff/reservations/${reservationId}/dispute`, "POST", session, {
+      expectedVersion,
+    }),
+    { params: Promise.resolve({ reservationId }) }
+  );
+  return { response, body: await response.json() };
+}
+
+async function dismiss(session: string | undefined, reservationId: string, expectedVersion = 2) {
+  const response = await dismissRoute(
+    request(`/api/v1/staff/reservations/${reservationId}/dispute/dismiss`, "POST", session, {
       expectedVersion,
     }),
     { params: Promise.resolve({ reservationId }) }
@@ -259,6 +273,56 @@ describe("Disputes through real sessions, routes, and PostgreSQL", () => {
         where: { reservationId: visit.reservationId, status: "ACTIVE" },
       })
     ).toBe(0);
+  });
+
+  it("lets operations close a complaint left behind by a completed visit", async () => {
+    const visit = await complainedAbout();
+    const { reservationId } = visit;
+    const db = getPrisma();
+    const revealed = await revealCompletionCode(visit.f, reservationId);
+    const completed = await completeRoute(
+      request("/api/v1/provider/complete", "POST", visit.staff.session, {
+        commandId: crypto.randomUUID(),
+        reservationId,
+        expectedVersion: 2,
+        confirmationCode: revealed.body.completionCode.code,
+        amountPaidMinor: CUSTOMER_PRICE_MINOR.toString(),
+      })
+    );
+    expect(completed.status).toBe(200);
+    // Completing must not bury the complaint, and it is too late for a dispute.
+    expect((await db.disputeComplaint.findFirstOrThrow({ where: { reservationId } })).status).toBe(
+      "PENDING"
+    );
+    expect((await open(visit.f.ops.session, reservationId, 3)).body.error).toBe(
+      "RESERVATION_NOT_DISPUTABLE"
+    );
+
+    const { response, body } = await dismiss(visit.f.ops.session, reservationId, 3);
+
+    expect(response.status).toBe(200);
+    expect(body.complaintCount).toBe(1);
+    const complaint = await db.disputeComplaint.findFirstOrThrow({ where: { reservationId } });
+    expect(complaint.status).toBe("DISMISSED");
+    expect(complaint.reviewedByUserId).toBe(visit.f.ops.id);
+    // Neither the booking nor the commission moves.
+    const reservation = await db.reservation.findUniqueOrThrow({ where: { id: reservationId } });
+    expect(reservation.status).toBe("COMPLETED");
+    expect(reservation.version).toBe(3);
+    expect(await db.commissionAccrual.count({ where: { reservationId } })).toBe(1);
+
+    const again = await dismiss(visit.f.ops.session, reservationId, 3);
+    expect(again.response.status).toBe(409);
+    expect(again.body.error).toBe("NO_COMPLAINT_ON_FILE");
+  });
+
+  it("refuses dismissal to both parties and to an anonymous caller", async () => {
+    const visit = await complainedAbout();
+
+    for (const session of [visit.f.customer.session, visit.staff.session]) {
+      expect((await dismiss(session, visit.reservationId)).response.status).toBe(403);
+    }
+    expect((await dismiss(undefined, visit.reservationId)).response.status).toBe(401);
   });
 
   it("refuses a second dispute over one visit", async () => {

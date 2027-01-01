@@ -728,7 +728,8 @@ honestly rather than assumed.
   enum has declared the dispute states since PR 1.
 - **API Contracts:** `POST /api/v1/reservations/:id/complaints`,
   `POST /api/v1/provider/complaints`, `GET /api/v1/staff/disputes`,
-  `POST /api/v1/staff/reservations/:id/dispute`, and `.../dispute/resolve`.
+  `POST /api/v1/staff/reservations/:id/dispute`, `.../dispute/resolve`, and
+  `.../dispute/dismiss`, which closes pending complaints without a dispute.
 - **Neither party may open a dispute, and that is the feature.** Both the customer and the
   workshop have money riding on the answer, so both may only _file_; operations opens and
   decides. The same reasoning kept `no_show` out of the workshop's hands in PR 5E, and the same

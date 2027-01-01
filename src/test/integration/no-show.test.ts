@@ -302,6 +302,31 @@ describe("Missed arrivals through real sessions, routes, and PostgreSQL", () => 
     expect(body.error).toBe("RESERVATION_NOT_CONFIRMED");
   });
 
+  it("lets operations close a report once the customer has arrived", async () => {
+    // Otherwise the report could never be decided and would hold a place in the queue for ever.
+    const { f, reservationId, staff } = await late();
+    await report(staff.session, { reservationId });
+    await getPrisma().reservation.update({
+      where: { id: reservationId },
+      data: { status: "CHECKED_IN", version: 2 },
+    });
+    const inQueue = async () =>
+      (await queue(f.ops.session)).body.data.some(
+        (entry: { reservationId: string }) => entry.reservationId === reservationId
+      );
+    expect(await inQueue()).toBe(true);
+
+    const { response, body } = await resolve(f.ops.session, reservationId, {
+      outcome: "DISMISSED",
+      expectedVersion: 2,
+    });
+
+    expect(response.status).toBe(200);
+    expect(body.status).toBe("CHECKED_IN");
+    expect(body.version).toBe(2);
+    expect(await inQueue()).toBe(false);
+  });
+
   it("shows operations the queue with the moment each becomes actionable", async () => {
     const { f, reservationId, staff } = await late();
     await report(staff.session, { reservationId, note: "Waited 40 minutes" });

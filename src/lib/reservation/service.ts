@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import type { ReservationStatus } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/db";
+import { OperatingHoursSchema } from "@/lib/provider/validation";
 import { discoveryEnabled, eligibleRowsQuery } from "@/lib/publication/discovery";
 import {
   CURRENCY_EGP,
@@ -13,6 +14,7 @@ import {
 } from "@/lib/money";
 import { issuePassCredentials } from "./pass";
 import { issueCompletionCredential } from "./completion-pin";
+import { isWithinOpeningHours } from "./opening-hours";
 import { RESERVATION_REVISION, canTransitionNow } from "./transitions";
 
 /**
@@ -307,9 +309,16 @@ export async function createReservation(
         // the two cannot deadlock against each other.
         await tx.$queryRaw`SELECT id FROM provider_organizations WHERE id = ${offer.providerId}::uuid FOR UPDATE`;
         const [branch] = await tx.$queryRaw<
-          Array<{ id: string; status: string; concurrentCapacity: number; contactPhone: string }>
+          Array<{
+            id: string;
+            status: string;
+            concurrentCapacity: number;
+            contactPhone: string;
+            operatingHours: unknown;
+          }>
         >`
-          SELECT id, status, "concurrentCapacity", "contactPhone" FROM provider_branches
+          SELECT id, status, "concurrentCapacity", "contactPhone", "operatingHours"
+          FROM provider_branches
           WHERE id = ${offer.branchId}::uuid AND "providerOrganizationId" = ${offer.providerId}::uuid
           FOR UPDATE
         `;
@@ -333,6 +342,13 @@ export async function createReservation(
           scheduledStartAt >= offer.validUntil
         ) {
           reject("SCHEDULE_OUT_OF_RANGE", 422);
+        }
+
+        // Hours that cannot be read count as closed: promising a visit nobody can confirm the
+        // branch is open for is worse than refusing it.
+        const hours = OperatingHoursSchema.safeParse(branch?.operatingHours);
+        if (!hours.success || !isWithinOpeningHours(hours.data, scheduledStartAt, scheduledEndAt)) {
+          reject("OUTSIDE_OPENING_HOURS", 422);
         }
 
         // Verified fitment: the vehicle's make, model and year must sit inside both the

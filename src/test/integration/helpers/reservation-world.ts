@@ -169,7 +169,13 @@ export async function fixture(options: { bookingRule?: string; capacity?: number
       latitude: "30.061200",
       longitude: "31.341100",
       contactPhone: "+201033334444",
-      operatingHours: [{ dayOfWeek: 1, openTime: "09:00", closeTime: "17:00", isClosed: false }],
+      // Always open, because these suites book relative to now, whatever time that is.
+      operatingHours: Array.from({ length: 7 }, (_, dayOfWeek) => ({
+        dayOfWeek,
+        openTime: "00:00",
+        closeTime: "23:59",
+        isClosed: false,
+      })),
       status: "ACTIVE",
       version: 2,
       concurrentCapacity: options.capacity ?? 5,

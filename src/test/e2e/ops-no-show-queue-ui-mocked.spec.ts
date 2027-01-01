@@ -143,6 +143,25 @@ test.describe("Operations missed-arrival queue UI contract", () => {
     expect(sent!.outcome).toBe("DISMISSED");
   });
 
+  test("offers only dismissal once the customer has arrived", async ({ page }) => {
+    const arrived = entry();
+    await mockQueue(page, 200, {
+      data: [
+        {
+          ...arrived,
+          reservation: { ...arrived.reservation, status: "CHECKED_IN", version: 2 },
+          eligibleNow: false,
+        },
+      ],
+    });
+
+    await page.goto("/staff/ops/no-shows");
+
+    await expect(page.locator('[data-testid="queue-not-awaiting"]')).toBeVisible();
+    await expect(page.locator('[data-testid="queue-mark-no-show"]')).toBeDisabled();
+    await expect(page.locator('[data-testid="queue-dismiss"]')).toBeEnabled();
+  });
+
   test("surfaces a refused decision and refreshes rather than leaving a stale row", async ({
     page,
   }) => {
