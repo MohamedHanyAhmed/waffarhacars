@@ -6,7 +6,7 @@ import { logAuditEvent } from "@/lib/dal";
 import { SettlementError } from "@/lib/settlement/error";
 import { netLine, toMinorUnits } from "@/lib/settlement/netting";
 import { cairoMonthBounds, isPeriodClosed, periodLabel } from "@/lib/settlement/period";
-import { allocateCredits } from "@/lib/settlement/carry";
+import { allocateCredits, statementTotalsAgree } from "@/lib/settlement/carry";
 
 export const GenerateBatchSchema = z
   .object({
@@ -245,10 +245,15 @@ export async function generateBatch(
       });
       if (
         written._count !== lines.length ||
-        written._sum.grossAmountMinor !== grossAmountMinor ||
-        (written._sum.adjustmentAmountMinor ?? 0n) + carried.appliedMinor !==
-          adjustmentAmountMinor ||
-        written._sum.netAmountMinor !== netAmountMinor
+        !statementTotalsAgree({
+          lineGrossMinor: written._sum.grossAmountMinor ?? 0n,
+          lineAdjustmentMinor: written._sum.adjustmentAmountMinor ?? 0n,
+          lineNetMinor: written._sum.netAmountMinor ?? 0n,
+          carriedCreditMinor: carried.appliedMinor,
+          batchGrossMinor: grossAmountMinor,
+          batchAdjustmentMinor: adjustmentAmountMinor,
+          batchNetMinor: netAmountMinor,
+        })
       ) {
         throw new SettlementError(
           409,

@@ -71,3 +71,30 @@ export function allocateCredits(args: {
 
   return { appliedIds, appliedMinor, remainingMinor };
 }
+
+/**
+ * Whether a statement's totals agree with the lines written under it.
+ *
+ * Pulled out of the transaction deliberately. The identity is only arithmetic, but a carried
+ * credit reduces the statement while belonging to no line on it, so the lines net to more than
+ * the statement does by exactly the amount carried -- and every one of the three comparisons has
+ * to account for that, or none of them do. Getting the adjustment right and leaving the net
+ * alone made this guard refuse a statement that was correct, which is how the omission was
+ * found: in CI, by a database, where arithmetic has no business being checked for the first
+ * time.
+ */
+export function statementTotalsAgree(totals: {
+  lineGrossMinor: bigint;
+  lineAdjustmentMinor: bigint;
+  lineNetMinor: bigint;
+  carriedCreditMinor: bigint;
+  batchGrossMinor: bigint;
+  batchAdjustmentMinor: bigint;
+  batchNetMinor: bigint;
+}): boolean {
+  return (
+    totals.lineGrossMinor === totals.batchGrossMinor &&
+    totals.lineAdjustmentMinor + totals.carriedCreditMinor === totals.batchAdjustmentMinor &&
+    totals.lineNetMinor - totals.carriedCreditMinor === totals.batchNetMinor
+  );
+}

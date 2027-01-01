@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocateCredits } from "@/lib/settlement/carry";
+import { allocateCredits, statementTotalsAgree } from "@/lib/settlement/carry";
 
 function credit(id: string, amountMinor: unknown) {
   return { id, amountMinor };
@@ -113,5 +113,71 @@ describe("Carrying credits onto a statement", () => {
         pending: [credit("a", -500n)],
       })
     ).toThrow(/NEGATIVE_PENDING_CREDIT/);
+  });
+});
+
+describe("Reconciling a statement against its own lines", () => {
+  /** A month that charges 9,600 on one line and carries a credit from an earlier period. */
+  function totals(overrides: Record<string, bigint> = {}) {
+    return {
+      lineGrossMinor: 9_600n,
+      lineAdjustmentMinor: 0n,
+      lineNetMinor: 9_600n,
+      carriedCreditMinor: 2_500n,
+      batchGrossMinor: 9_600n,
+      batchAdjustmentMinor: 2_500n,
+      batchNetMinor: 7_100n,
+      ...overrides,
+    };
+  }
+
+  it("accepts a statement whose carried credit is accounted for on both sides", () => {
+    expect(statementTotalsAgree(totals())).toBe(true);
+  });
+
+  it("accepts an ordinary statement with nothing carried", () => {
+    expect(
+      statementTotalsAgree({
+        lineGrossMinor: 9_600n,
+        lineAdjustmentMinor: 500n,
+        lineNetMinor: 9_100n,
+        carriedCreditMinor: 0n,
+        batchGrossMinor: 9_600n,
+        batchAdjustmentMinor: 500n,
+        batchNetMinor: 9_100n,
+      })
+    ).toBe(true);
+  });
+
+  it("accepts a statement a carried credit zeroes out", () => {
+    // The case that failed in CI: the lines net to the full charge while the statement nets to
+    // nothing, and both are right.
+    expect(
+      statementTotalsAgree({
+        lineGrossMinor: 9_600n,
+        lineAdjustmentMinor: 0n,
+        lineNetMinor: 9_600n,
+        carriedCreditMinor: 9_600n,
+        batchGrossMinor: 9_600n,
+        batchAdjustmentMinor: 9_600n,
+        batchNetMinor: 0n,
+      })
+    ).toBe(true);
+  });
+
+  it("rejects a net that ignores the carried credit", () => {
+    // Exactly the omission that refused a correct statement: the adjustment side was taught
+    // about carrying and the net side was not.
+    expect(statementTotalsAgree(totals({ batchNetMinor: 9_600n }))).toBe(false);
+  });
+
+  it("rejects an adjustment that ignores the carried credit", () => {
+    expect(statementTotalsAgree(totals({ batchAdjustmentMinor: 0n }))).toBe(false);
+  });
+
+  it("rejects a statement whose gross disagrees with its lines", () => {
+    // The error a workshop would certainly find, and the reason this guard exists at all.
+    expect(statementTotalsAgree(totals({ batchGrossMinor: 9_601n }))).toBe(false);
+    expect(statementTotalsAgree(totals({ lineGrossMinor: 1n }))).toBe(false);
   });
 });
