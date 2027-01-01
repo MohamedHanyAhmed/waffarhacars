@@ -110,6 +110,7 @@ async function staff(role: "OPS_SUPERVISOR" | "SALES_AGENT") {
       token,
       expiresAt: new Date(Date.now() + 86400000),
       lastActivityAt: new Date(),
+      mfaVerifiedAt: new Date(),
     },
   });
   return { id: user.id, cookie: signedCookie(token) };

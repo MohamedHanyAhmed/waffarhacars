@@ -545,7 +545,13 @@ export async function cancelReservation(
       if (input.expectedVersion !== current.version) {
         errorCode = "CONCURRENT_MODIFICATION";
         httpStatus = 409;
-      } else if (!canTransitionNow(current.status, "CANCELLED")) {
+      } else if (
+        // The lifecycle also allows CHECKED_IN -> CANCELLED, but only by agreement with the
+        // workshop (docs/13 section 5). Alone, a customer could use it to have the work done and
+        // leave no commission; after arrival they raise a complaint instead.
+        current.status !== "CONFIRMED" ||
+        !canTransitionNow(current.status, "CANCELLED")
+      ) {
         errorCode = "TRANSITION_NOT_ALLOWED";
         httpStatus = 409;
       }

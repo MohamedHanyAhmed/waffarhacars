@@ -96,6 +96,7 @@ export async function identity(
       token,
       expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
       lastActivityAt: new Date(),
+      mfaVerifiedAt: role === "CUSTOMER" ? null : new Date(),
     },
   });
   return { id: user.id, session: cookie(token) };

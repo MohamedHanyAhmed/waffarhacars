@@ -2,6 +2,12 @@ import "server-only";
 import { getAuth } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
 import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
+import {
+  isStaffSessionExpired,
+  needsActivityRefresh,
+  staffSessionLimits,
+  type StaffSessionTimes,
+} from "@/lib/staff/session-policy";
 import type { StaffDepartment, StaffRole } from "@/generated/prisma/client";
 import { isStaffPermission, roleHasPermission, type StaffPermission } from "./permissions";
 import { createAuditFingerprint, logAuditEvent } from "./audit";
@@ -168,7 +174,8 @@ export async function assertAuthenticated(
  * 1. Resolves real database session from Better Auth on every protected request.
  * 2. Requires unsuspended user, active membership (isActive === true), completed password rotation
  *    (mustChangePassword === false), verified TOTP (twoFactorEnabled === true AND twoFactor.verified === true),
- *    and active role assignment (isActive === true) before granting any staff permission.
+ *    a session that itself passed MFA (session.mfaVerifiedAt) and is inside its absolute and idle
+ *    limits, and active role assignment (isActive === true) before granting any staff permission.
  * 3. Department is descriptive, NEVER authorization. Role alone resolves permissions.
  * 4. Pilot staff must have exactly one active internal role. Inconsistent state (>1 active roles) or
  *    roleless staff = deny.
@@ -227,6 +234,7 @@ export async function assertStaffPermission(
       id: string;
       verified: boolean | null;
     }[];
+    sessions: StaffSessionTimes[];
   } | null;
 
   try {
@@ -268,6 +276,11 @@ export async function assertStaffPermission(
             verified: true,
           },
         },
+        sessions: {
+          where: { id: sessionData.session.id },
+          take: 1,
+          select: { createdAt: true, lastActivityAt: true, expiresAt: true, mfaVerifiedAt: true },
+        },
       },
     });
   } catch {
@@ -299,6 +312,17 @@ export async function assertStaffPermission(
     throw new AuthorizationError(403, "FORBIDDEN", "Staff account is suspended or inactive");
   }
 
+  // Absolute and idle session limits. Reported like any other dead session, so the client
+  // sends the employee back to sign in.
+  const session = user.sessions[0];
+  const limits = staffSessionLimits(
+    membership.department,
+    membership.roleAssignments.map((assignment) => assignment.role)
+  );
+  if (!session || isStaffSessionExpired(session, limits)) {
+    throw new AuthorizationError(401, "UNAUTHENTICATED", "Authentication required");
+  }
+
   // Password rotation check
   if (membership.mustChangePassword) {
     await logAuditEvent({
@@ -315,7 +339,12 @@ export async function assertStaffPermission(
   // `twofactors` is already filtered to verified rows, so a single match is proof
   // of a verified enrollment regardless of how many rows the user holds.
   const verifiedTwoFactor = user.twofactors[0] || null;
-  const isTotpVerified = !!user.twoFactorEnabled && verifiedTwoFactor?.verified === true;
+  // Enrollment alone is not enough: the same user can hold a session opened by phone OTP,
+  // which never saw a second factor. The proof must be on the session making this request.
+  const isTotpVerified =
+    !!user.twoFactorEnabled &&
+    verifiedTwoFactor?.verified === true &&
+    session.mfaVerifiedAt !== null;
 
   if (!isTotpVerified) {
     await logAuditEvent({
@@ -382,6 +411,21 @@ export async function assertStaffPermission(
       },
     });
     throw new AuthorizationError(403, "FORBIDDEN", "Permission denied");
+  }
+
+  if (needsActivityRefresh(session.lastActivityAt)) {
+    try {
+      await getPrisma().session.updateMany({
+        where: { id: sessionData.session.id, lastActivityAt: session.lastActivityAt },
+        data: { lastActivityAt: new Date() },
+      });
+    } catch {
+      throw new AuthorizationError(
+        503,
+        "SERVICE_UNAVAILABLE",
+        "Authentication service temporarily unavailable"
+      );
+    }
   }
 
   return {

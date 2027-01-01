@@ -9,7 +9,8 @@
  * Several of them also shadow a real authenticated surface:
  *   /sales/new-offer     -> /staff/offers/new
  *   /ops/approvals       -> /staff/ops/queue
- *   /provider/check-in   -> (no production equivalent yet)
+ *   /provider/check-in   -> /provider/terminal
+ *   /provider/complete   -> /provider/terminal
  *
  * They must therefore be unreachable whenever APP_RUNTIME_PROFILE is "production".
  *
@@ -17,13 +18,19 @@
  * use it alongside the Node runtime.
  */
 
-/** Showcase route prefixes. A path matches when it equals one or starts with one + "/". */
+/**
+ * Showcase route prefixes. A path matches when it equals one or starts with one + "/".
+ *
+ * The workshop demo pages are listed one by one because "/provider" also holds the real,
+ * authenticated /provider/terminal and /provider/statements. Add any new demo page here.
+ */
 export const SHOWCASE_ROUTE_PREFIXES = [
   "/results",
   "/offers",
   "/reserve",
   "/my-reservations",
-  "/provider",
+  "/provider/check-in",
+  "/provider/complete",
   "/sales",
   "/ops",
 ] as const;

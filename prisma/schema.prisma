@@ -83,6 +83,7 @@ model Session {
   user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   lastActivityAt        DateTime
   lastReauthenticatedAt DateTime?
+  mfaVerifiedAt         DateTime?
 
   @@unique([token])
   @@index([userId])
