@@ -30,8 +30,8 @@ import { POST as publicationRoute } from "@/app/api/v1/staff/ops/offers/[offerId
  * rules change, because it breaks loudly instead of drifting.
  *
  * `src/test/integration/dev-seed.test.ts` runs this against real PostgreSQL and asserts the
- * offer reaches the public discovery API, so a change that quietly stops the seed working fails
- * CI rather than greeting the next person who clones the repository.
+ * offer is served by the public discovery API, so a change that quietly stops the seed working
+ * fails CI rather than greeting the next person who clones the repository.
  */
 
 const SEED_TAG = "SEEDDEV";

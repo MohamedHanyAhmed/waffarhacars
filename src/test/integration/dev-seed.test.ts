@@ -11,7 +11,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getPrisma } from "@/lib/db";
 import { GET as offerDetailRoute } from "@/app/api/v1/offers/[offerId]/route";
-import { GET as offerListRoute } from "@/app/api/v1/offers/route";
 import { alreadySeeded, seedDevWorld } from "@/lib/dev-seed/world";
 import {
   request,
@@ -44,15 +43,22 @@ describe("The dev seed", () => {
     expect(offer.titleEn).toBe("Full synthetic oil change");
     expect(offer.customerPriceMinor).toBe(world.customerPriceMinor);
 
-    // And the public list, which is the page the seed tells people to open. An approved offer
-    // that was never published reaches the first assertion and fails this one.
-    const list = await offerListRoute(request("/api/v1/offers", "GET"));
-    expect(list.status).toBe(200);
-    const body = await list.json();
-    // The key is `offerId`, not `id` -- mapPublicOffer names it that on both the list rows and
-    // the detail payload.
-    const ids = (body.items as { offerId: string }[]).map((entry) => entry.offerId);
-    expect(ids).toContain(world.offerId);
+    // Publication asserted directly rather than by looking for the offer in the public list.
+    // The list is paginated and these suites share a database, so which page the offer lands on
+    // depends on what other tests created -- it failed here for exactly that reason, with the
+    // offer present and served.
+    //
+    // Nothing is lost. The detail route above runs the same eligibleRowsQuery as the list, so
+    // its 200 already requires the publication to be PUBLISHED, the revision APPROVED, provider
+    // and branch ACTIVE and vetted, every attestation set, and the branch capability to cover
+    // the offer's fitment. This names the one step that is easiest to leave out and hardest to
+    // notice, since an approved-but-unpublished offer is invisible with no error anywhere.
+    const publication = await getPrisma().offerPublication.findUniqueOrThrow({
+      where: { offerId: world.offerId },
+      select: { status: true, pinnedRevisionId: true },
+    });
+    expect(publication.status).toBe("PUBLISHED");
+    expect(publication.pinnedRevisionId).toBe(world.revisionId);
   });
 
   it("is detectable afterwards, so a second run refuses instead of duplicating", async () => {
