@@ -2,6 +2,7 @@ import "server-only";
 import type { SettlementBatchStatus } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/db";
 import { SettlementError } from "@/lib/settlement/error";
+import { toMinorUnits } from "@/lib/settlement/netting";
 
 /** Money leaves this module as strings: BigInt does not survive JSON. */
 function summarize(batch: {
@@ -12,6 +13,7 @@ function summarize(batch: {
   currency: string;
   grossAmountMinor: bigint;
   adjustmentAmountMinor: bigint;
+  carriedCreditMinor: bigint;
   netAmountMinor: bigint;
   paidAmountMinor: bigint;
   status: SettlementBatchStatus;
@@ -28,6 +30,8 @@ function summarize(batch: {
     currency: batch.currency,
     grossAmountMinor: batch.grossAmountMinor.toString(),
     adjustmentAmountMinor: batch.adjustmentAmountMinor.toString(),
+    // The part of the adjustment that reverses a job billed on an earlier, closed statement.
+    carriedCreditMinor: batch.carriedCreditMinor.toString(),
     netAmountMinor: batch.netAmountMinor.toString(),
     paidAmountMinor: batch.paidAmountMinor.toString(),
     outstandingMinor: (batch.netAmountMinor - batch.paidAmountMinor).toString(),
@@ -48,6 +52,7 @@ const SUMMARY_SELECT = {
   currency: true,
   grossAmountMinor: true,
   adjustmentAmountMinor: true,
+  carriedCreditMinor: true,
   netAmountMinor: true,
   paidAmountMinor: true,
   status: true,
@@ -153,6 +158,24 @@ export async function getBatch(settlementBatchId: string, providerOrganizationId
 }
 
 /** What one workshop owes and has paid. Scoped by the caller's own organization, never by id. */
+/**
+ * Credits owed to a workshop that no statement has given back yet.
+ *
+ * Normally zero. It is non-zero when a job was reversed after the statement that billed it had
+ * closed, and the period since has not charged enough to absorb the credit. Surfaced on the
+ * workshop's own page because an amount owed that nobody can see is the defect this exists to
+ * close -- the credit is then waiting, not lost.
+ */
+export async function pendingCreditMinor(providerOrganizationId: string): Promise<bigint> {
+  const rows = await getPrisma().$queryRaw<Array<{ total: unknown }>>`
+    SELECT COALESCE(SUM("amountMinor"), 0)::bigint AS total
+    FROM commission_adjustments
+    WHERE "providerOrganizationId" = ${providerOrganizationId}::uuid
+      AND "settlementBatchId" IS NULL
+  `;
+  return toMinorUnits(rows[0]?.total);
+}
+
 export async function listOwnStatements(providerOrganizationId: string) {
   const prisma = getPrisma();
   const batches = await prisma.settlementBatch.findMany({
@@ -168,5 +191,7 @@ export async function listOwnStatements(providerOrganizationId: string) {
   return {
     statements: batches.map(summarize),
     totalOutstandingMinor: outstandingMinor.toString(),
+    // What this workshop is owed back and has not been given yet.
+    pendingCreditMinor: (await pendingCreditMinor(providerOrganizationId)).toString(),
   };
 }

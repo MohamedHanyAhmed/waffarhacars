@@ -821,6 +821,49 @@ honestly rather than assumed.
   been set and a limit with an invented number would start pausing real workshops on a figure
   nobody chose.
 
+#### PR 6D: Credit carry-forward — **done**
+
+- **Business Outcome:** A credit raised against a job after the statement that billed it had
+  closed used to be given back by nothing and reported by nothing. The row in
+  `commission_adjustments` was correct; no statement mentioned it and no screen showed it, so the
+  workshop was simply short and had no way to find out. It is now carried onto the next
+  statement, and shown as owed until it is.
+- **How the hole existed:** `generateBatch` selects accruals `WHERE li.id IS NULL` and nets
+  credits at that instant. A credit created after its accrual had a line item therefore matched
+  nothing, and `settlement_line_items.reservationId` being unique table-wide meant it could never
+  be billed again as a line either. PR 6A built the reversal path and PR 6B built the statement;
+  each was right on its own, and the gap was between them.
+- **Decisions of record:**
+  - **A closed statement is never reopened.** It is a record, not a draft. The credit is given
+    back on the next statement instead, which is how credit notes work anywhere.
+  - **A credit is applied whole or not at all,** oldest first, up to what the period charges
+    after its own reversals -- `settlement_batches_amounts_check` forbids a negative statement,
+    and that constraint is what bounds the carry. Splitting a credit across two statements would
+    leave one row partly accounted for, which a single batch pointer cannot express.
+  - **Stopping, not stepping over.** Allocation halts at the first credit too large to fit rather
+    than skipping it to apply a smaller one. A workshop reading two statements should see its
+    credits returned in the order they arose.
+  - **The stamp is the fix.** `settlementBatchId` and `creditedAt` on the adjustment record which
+    statement accounted for a credit; both move together under a CHECK. The money fields stay
+    immutable. Without this there was no way to ask whether a credit had ever been given back,
+    which is why the loss was silent rather than merely wrong.
+  - **Inline reversals are stamped too,** so "accounted for exactly once" is one uniform question
+    over the table rather than two special cases. The inline netting subquery now filters
+    `settlementBatchId IS NULL`, without which a carried credit would be netted a second time.
+  - **Concurrency:** the stamping `updateMany` keeps `settlementBatchId: null` in its filter and
+    refuses the batch if it does not claim every credit it counted, so two generations racing
+    cannot both give back the same money.
+  - **A waiting credit is disclosed, not hidden.** `pendingCreditMinor` appears on the workshop's
+    own page and on the generation result. The defect was invisibility; visibility is the fix,
+    and carrying is only the mechanism.
+- **Deliberately not in this slice:** `COMPLETED --> DISPUTED` stays shut. This makes opening it
+  safe; opening it is a commercial decision about clawing back commission already billed.
+- **Test Strategy:** 9 unit tests on the pure allocator, including a conservation property --
+  applied plus remaining equals the total owed, across many statement sizes -- so a credit cannot
+  evaporate for any input; 4 integration tests against real PostgreSQL covering the carry, the
+  oversized credit that waits visibly, the inline credit that must not also be carried, and the
+  CHECK refusing a half-stamped row; 4 Playwright tests on the two new panels.
+
 #### PR 6C: Verified reviews — **done**
 
 - **Business Outcome:** A customer who actually completed a visit can review it, and a shopper

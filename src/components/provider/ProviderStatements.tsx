@@ -50,6 +50,7 @@ export function ProviderStatements() {
 
   const [statements, setStatements] = useState<Statement[]>([]);
   const [totalOutstanding, setTotalOutstanding] = useState("0");
+  const [pendingCredit, setPendingCredit] = useState("0");
   const [currency, setCurrency] = useState("EGP");
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -88,6 +89,7 @@ export function ProviderStatements() {
         const rows: Statement[] = Array.isArray(body.statements) ? body.statements : [];
         setStatements(rows);
         setTotalOutstanding(body.totalOutstandingMinor ?? "0");
+        setPendingCredit(body.pendingCreditMinor ?? "0");
         if (rows.length > 0) setCurrency(rows[0].currency);
         setLoadError(null);
       } catch (err: unknown) {
@@ -170,6 +172,24 @@ export function ProviderStatements() {
             <p className="text-xs text-slate-600">{t("provider.statements.outstandingTotal")}</p>
             <p className="text-lg font-extrabold text-slate-900">
               {money(totalOutstanding, currency)}
+            </p>
+          </div>
+        )}
+
+        {/* Normally absent. Shown when a job was reversed after the statement that billed it had
+            closed and the period since has not charged enough to absorb the credit: the money is
+            owed and waiting, and saying so is the whole point. */}
+        {!isLoading && !loadError && pendingCredit !== "0" && (
+          <div
+            className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3"
+            data-testid="statements-pending-credit"
+          >
+            <p className="text-xs text-amber-900">{t("provider.statements.pendingCredit")}</p>
+            <p className="text-lg font-extrabold text-amber-900">
+              {money(pendingCredit, currency)}
+            </p>
+            <p className="text-[11px] text-amber-800 mt-1">
+              {t("provider.statements.pendingCreditNote")}
             </p>
           </div>
         )}
