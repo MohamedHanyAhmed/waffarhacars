@@ -49,7 +49,9 @@ describe("The dev seed", () => {
     const list = await offerListRoute(request("/api/v1/offers", "GET"));
     expect(list.status).toBe(200);
     const body = await list.json();
-    const ids = (body.items as { id: string }[]).map((entry) => entry.id);
+    // The key is `offerId`, not `id` -- mapPublicOffer names it that on both the list rows and
+    // the detail payload.
+    const ids = (body.items as { offerId: string }[]).map((entry) => entry.offerId);
     expect(ids).toContain(world.offerId);
   });
 
