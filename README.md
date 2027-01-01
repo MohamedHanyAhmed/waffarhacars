@@ -59,6 +59,12 @@ This repository contains both a clickable demonstration and an incrementally bui
 
 The four broad service categories are seeded, but no service definitions, providers, prices or offers are seeded. Real offers must not be approved until the business designates a company-controlled evidence packet repository, Operations access, and named retrieval/retention owners. That remains an operational launch gate.
 
+## Taking this over?
+
+Read **[docs/18-handover-notes.md](docs/18-handover-notes.md)** first. It has the five commands
+that get a working local app with real data in it, the decisions still open for an owner, and
+the handful of traps in this codebase that pass every local check and fail later.
+
 ## How to start
 
 1. Complete the founder decisions in [10-decisions-risks-open-questions.md](docs/10-decisions-risks-open-questions.md).
@@ -112,19 +118,19 @@ npm run lint
 # 3. TypeScript compiler type-check (zero type errors)
 npm run typecheck
 
-# 4. Run Vitest domain unit tests (182 unit tests across 19 files under JSDOM/Node environment)
+# 4. Run Vitest domain unit tests (JSDOM/Node; the run prints the current count)
 npm run test:unit
 
 # 5. Validate Prisma schema syntax
 npm run prisma:validate
 
-# 6. Run real PostgreSQL integration tests (69 integration tests across 4 test suites against PostgreSQL 17 container)
+# 6. Run real PostgreSQL integration tests (needs `npm run db:test:up` first)
 npm run test:integration
 
 # 7. Build optimized production Next.js application
 npm run build
 
-# 8. Run Playwright automated acceptance tests (27 tests across Desktop and Mobile viewports)
+# 8. Run Playwright automated acceptance tests (Desktop and Mobile viewports)
 npm run test:e2e
 
 # 9. Run hermetic verification pipeline (format -> lint -> typecheck -> unit tests -> prisma validate -> build -> E2E)
