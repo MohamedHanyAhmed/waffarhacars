@@ -27,6 +27,11 @@ export const authCoreOptions = {
         input: false,
         required: false,
       },
+      mfaVerifiedAt: {
+        type: "date",
+        input: false,
+        required: false,
+      },
     },
   },
   advanced: {

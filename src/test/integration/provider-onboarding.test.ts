@@ -216,6 +216,7 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
         token: sessionToken,
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         lastActivityAt: new Date(),
+        mfaVerifiedAt: new Date(),
       },
     });
 

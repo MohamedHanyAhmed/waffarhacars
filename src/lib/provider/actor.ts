@@ -4,9 +4,9 @@ import { assertAuthenticated, AuthorizationError } from "@/lib/dal";
 import { getPrisma } from "@/lib/db";
 import { normalizeEgyptianPhone } from "@/lib/phone";
 
-/** Absolute and idle session ceilings, identical to the customer surface. */
-const SESSION_MAX_AGE_MS = 30 * 86_400_000;
-const SESSION_MAX_IDLE_MS = 7 * 86_400_000;
+/** Absolute and idle session ceilings for workshop staff, from docs/14 section 2. */
+const SESSION_MAX_AGE_MS = 12 * 3_600_000;
+const SESSION_MAX_IDLE_MS = 2 * 3_600_000;
 const ACTIVITY_REFRESH_MS = 5 * 60_000;
 
 export interface ProviderStaffActor {
@@ -25,10 +25,10 @@ function unauthenticated(): AuthorizationError {
 /**
  * Resolves the workshop employee behind a request.
  *
- * Session discipline matches `customerActor` in src/lib/vehicle/service.ts — a live session
- * inside both the absolute and idle ceilings, and a verified Egyptian phone number stored in
- * its canonical form. A provider terminal is a shared device standing in a public workshop,
- * so there is no case for being laxer here than for a customer's own phone.
+ * Requires a live session inside both the absolute and idle ceilings, and a verified Egyptian
+ * phone number stored in its canonical form. A provider terminal is a shared device standing
+ * in a public workshop, so the ceilings are one shift, far shorter than the 30 days
+ * `customerActor` in src/lib/vehicle/service.ts allows on a customer's own phone.
  *
  * Everything that makes the caller ineligible — no membership, a suspended membership, a
  * suspended identity — is reported as unauthenticated rather than as a distinct error. A

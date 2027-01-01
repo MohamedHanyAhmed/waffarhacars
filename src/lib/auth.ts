@@ -8,6 +8,7 @@ import { authCoreOptions } from "./auth-core-options";
 import { normalizeEgyptianPhone, formatMaskedPhone } from "./phone";
 import { verifyAndConsumeOtpChallenge, generatePlaceholderEmail } from "./otp/challenge-service";
 import { trustedDeviceGuardPlugin } from "./auth/trusted-device-guard";
+import { mfaVerifiedAtForNewSession } from "./auth/session-mfa";
 
 let cachedAuth: ReturnType<typeof betterAuth> | null = null;
 
@@ -87,13 +88,18 @@ export function getAuthOptions(overrides: Partial<BetterAuthOptions> = {}): Bett
     databaseHooks: {
       session: {
         create: {
-          before: async (session) => {
+          before: async (session, ctx) => {
             const s = session as unknown as Record<string, unknown>;
             return {
               data: {
                 ...session,
                 lastActivityAt: (s.lastActivityAt as Date | undefined) || new Date(),
                 lastReauthenticatedAt: (s.lastReauthenticatedAt as Date | null | undefined) || null,
+                // Always decided here, never taken from the session data passed in.
+                mfaVerifiedAt: mfaVerifiedAtForNewSession(
+                  ctx?.path,
+                  ctx?.context?.session?.session
+                ),
               },
             };
           },

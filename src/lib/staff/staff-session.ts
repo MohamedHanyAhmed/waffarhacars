@@ -1,6 +1,11 @@
 import "server-only";
 import { getAuth } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
+import {
+  isStaffSessionExpired,
+  needsActivityRefresh,
+  staffSessionLimits,
+} from "@/lib/staff/session-policy";
 import type { StaffDepartment, StaffLifecycleState } from "@/lib/staff/status-contract";
 
 export type { StaffDepartment, StaffLifecycleState };
@@ -49,6 +54,8 @@ export function resolveStaffLifecycleState(params: {
   twoFactorEnabled: boolean;
   twoFactorVerified?: boolean | null;
   hasTwoFactorSecret?: boolean;
+  /** Whether this session itself passed MFA, as opposed to its user having enrolled. */
+  sessionMfaVerified?: boolean;
 }): StaffLifecycleState {
   const {
     isSuspended,
@@ -57,6 +64,7 @@ export function resolveStaffLifecycleState(params: {
     twoFactorEnabled,
     twoFactorVerified,
     hasTwoFactorSecret,
+    sessionMfaVerified,
   } = params;
 
   if (isSuspended || !isActive) {
@@ -75,7 +83,7 @@ export function resolveStaffLifecycleState(params: {
   }
 
   if (twoFactorEnabled && twoFactorVerified === true) {
-    return "ACTIVE";
+    return sessionMfaVerified === true ? "ACTIVE" : "MFA_VERIFICATION_REQUIRED";
   }
 
   return "SUSPENDED";
@@ -110,7 +118,14 @@ export async function resolveStaffSession(
     const user = await prisma.user.findUnique({
       where: { id: sessionData.user.id },
       include: {
-        internalStaffMembership: true,
+        internalStaffMembership: {
+          include: { roleAssignments: { where: { isActive: true }, select: { role: true } } },
+        },
+        sessions: {
+          where: { id: sessionData.session.id },
+          take: 1,
+          select: { createdAt: true, lastActivityAt: true, expiresAt: true, mfaVerifiedAt: true },
+        },
         // All enrollment rows, not one chosen by UUID order. TwoFactor carries no
         // timestamp, so `orderBy: { id: "desc" }` sorted UUIDs and picked an
         // arbitrary row for users holding more than one.
@@ -138,6 +153,29 @@ export async function resolveStaffSession(
     }
 
     const membership = user.internalStaffMembership;
+    const session = user.sessions[0];
+    const limits = staffSessionLimits(
+      membership.department,
+      membership.roleAssignments.map((assignment) => assignment.role)
+    );
+    if (!session || isStaffSessionExpired(session, limits)) {
+      return {
+        isAuthenticated: false,
+        isStaff: false,
+        state: "SUSPENDED",
+        canAccessStaffApp: false,
+        canAccessEnrollment: false,
+        canAccessPasswordChange: false,
+        rejectionReason: "SESSION_EXPIRED",
+      };
+    }
+    if (needsActivityRefresh(session.lastActivityAt)) {
+      await prisma.session.updateMany({
+        where: { id: sessionData.session.id, lastActivityAt: session.lastActivityAt },
+        data: { lastActivityAt: new Date() },
+      });
+    }
+
     // A verified enrollment decides the lifecycle state whenever one exists; only
     // when none does are the pending rows consulted, and those are equivalent for
     // the purposes below.
@@ -151,6 +189,7 @@ export async function resolveStaffSession(
       twoFactorEnabled: !!user.twoFactorEnabled,
       twoFactorVerified: twoFactor ? twoFactor.verified : null,
       hasTwoFactorSecret: !!twoFactor?.secret,
+      sessionMfaVerified: session.mfaVerifiedAt !== null,
     });
 
     const canAccessStaffApp = state === "ACTIVE";

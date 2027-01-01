@@ -54,6 +54,11 @@ describe("Showcase route manifest", () => {
       expect(isShowcaseOnlyPath("/staff/login")).toBe(false);
     });
 
+    it("never matches the authenticated workshop surfaces beside the demo ones", () => {
+      expect(isShowcaseOnlyPath("/provider/terminal")).toBe(false);
+      expect(isShowcaseOnlyPath("/provider/statements")).toBe(false);
+    });
+
     it("never matches the real customer surface or the API", () => {
       expect(isShowcaseOnlyPath("/customer")).toBe(false);
       expect(isShowcaseOnlyPath("/customer/offers")).toBe(false);

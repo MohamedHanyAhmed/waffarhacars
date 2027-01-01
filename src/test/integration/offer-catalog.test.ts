@@ -101,6 +101,7 @@ async function createStaff(role: "SALES_AGENT" | "OPS_SUPERVISOR" | "FINANCE_OFF
       token,
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
       lastActivityAt: new Date(),
+      mfaVerifiedAt: new Date(),
     },
   });
   return { userId: provisioned.userId, cookie: signedCookie(token) };

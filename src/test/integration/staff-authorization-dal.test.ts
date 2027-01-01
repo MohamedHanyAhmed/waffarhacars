@@ -11,6 +11,7 @@ import {
 } from "@/lib/staff/provisioning";
 import { assertStaffPermission, assertAuthenticated, AuthorizationError } from "@/lib/dal";
 import { logAuditEvent, createAuditFingerprint } from "@/lib/dal/audit";
+import { resolveStaffSession } from "@/lib/staff/staff-session";
 import { handleAuth } from "@/app/api/auth/[...all]/route";
 import { POST as changePasswordHandler } from "@/app/api/v1/staff/auth/change-password/route";
 import { NextRequest } from "next/server";
@@ -494,6 +495,98 @@ describe("Central Authorization DAL & Security Audit PostgreSQL Integration Suit
     expect(authCtx.user.email).toBe(staff.email.toLowerCase());
     expect(authCtx.user.isSuspended).toBe(false);
     expect(authCtx.session.id).toBeDefined();
+  });
+
+  it("proves an enrolled employee's session that never passed MFA is denied", async () => {
+    if (!isDbReachable) {
+      throw new Error("PostgreSQL integration service is unavailable. Run 'npm run db:test:up'.");
+    }
+
+    const prisma = getPrisma();
+    const { headers, provisionResult } = await provisionAndActivateStaff({
+      department: "SALES",
+      role: "SALES_AGENT",
+    });
+    const userId = provisionResult.userId;
+
+    // The real password and TOTP flow leaves its proof on the session and grants access.
+    const verified = await prisma.session.findFirstOrThrow({ where: { userId } });
+    expect(verified.mfaVerifiedAt).not.toBeNull();
+    await expect(assertStaffPermission(headers, "staff:read")).resolves.toMatchObject({ userId });
+
+    // The same enrolled user on a session like the one a phone OTP sign-in creates.
+    const token = `no-mfa-${crypto.randomUUID()}`;
+    await prisma.session.create({
+      data: {
+        userId,
+        token,
+        expiresAt: new Date(Date.now() + 86400000),
+        lastActivityAt: new Date(),
+      },
+    });
+    const cookie = createSignedSessionCookie(token);
+    const unverified = new Headers({ cookie });
+
+    await expect(assertStaffPermission(unverified, "staff:read")).rejects.toMatchObject({
+      status: 403,
+      code: "FORBIDDEN",
+    });
+    const resolved = await resolveStaffSession(unverified);
+    expect(resolved.state).toBe("MFA_VERIFICATION_REQUIRED");
+    expect(resolved.canAccessStaffApp).toBe(false);
+    const stepUp = await postAuthJson(
+      "/api/auth/two-factor/verify-totp",
+      { code: "000000" },
+      cookie
+    );
+    expect(stepUp.status).toBe(403);
+  });
+
+  it("proves staff sessions end at their idle and absolute limits", async () => {
+    if (!isDbReachable) {
+      throw new Error("PostgreSQL integration service is unavailable. Run 'npm run db:test:up'.");
+    }
+
+    const prisma = getPrisma();
+    const { headers, activeCookie, provisionResult } = await provisionAndActivateStaff({
+      department: "SALES",
+      role: "SALES_AGENT",
+    });
+    const session = await prisma.session.findFirstOrThrow({
+      where: { userId: provisionResult.userId },
+    });
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000);
+    const age = (data: { createdAt?: Date; lastActivityAt?: Date }) =>
+      prisma.session.update({ where: { id: session.id }, data });
+
+    // Inside the limits, a request is allowed and records the activity.
+    const staleActivity = minutesAgo(50);
+    await age({ lastActivityAt: staleActivity });
+    await assertStaffPermission(headers, "staff:read");
+    const refreshed = await prisma.session.findUniqueOrThrow({ where: { id: session.id } });
+    expect(refreshed.lastActivityAt.getTime()).toBeGreaterThan(staleActivity.getTime());
+
+    for (const expired of [
+      { lastActivityAt: minutesAgo(60) },
+      { createdAt: minutesAgo(600), lastActivityAt: new Date() },
+    ]) {
+      await age(expired);
+      await expect(assertStaffPermission(headers, "staff:read")).rejects.toMatchObject({
+        status: 401,
+        code: "UNAUTHENTICATED",
+      });
+      expect((await resolveStaffSession(headers)).rejectionReason).toBe("SESSION_EXPIRED");
+      // Better Auth still considers the session live, so its own endpoints must refuse it too.
+      const change = await postAuthJson(
+        "/api/auth/change-password",
+        { currentPassword: "unused", newPassword: "unused" },
+        activeCookie
+      );
+      expect(change.status).toBe(401);
+      expect((await change.json()).message).toBe("Session expired. Please sign in again.");
+    }
+
+    expect((await postAuthJson("/api/auth/sign-out", {}, activeCookie)).status).toBe(200);
   });
 
   it("proves absent session returns 401 UNAUTHENTICATED", async () => {

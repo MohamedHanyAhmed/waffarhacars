@@ -101,6 +101,7 @@ async function seedStaff(role: "SALES_AGENT" | "OPS_SUPERVISOR", secret: string)
       token,
       expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
       lastActivityAt: new Date(),
+      mfaVerifiedAt: new Date(),
     },
   });
   return { id: user.id, session: sign(token, secret) };
