@@ -38,16 +38,18 @@ describe("The dev seed", () => {
       params: Promise.resolve({ offerId: world.offerId }),
     });
     expect(detail.status).toBe(200);
+    // Both public discovery routes return their payload unwrapped: the offer itself here, and
+    // { items, nextCursor } from the list. There is no { offer } envelope.
     const offer = await detail.json();
-    expect(offer.offer.titleEn).toBe("Full synthetic oil change");
-    expect(offer.offer.customerPriceMinor).toBe(world.customerPriceMinor);
+    expect(offer.titleEn).toBe("Full synthetic oil change");
+    expect(offer.customerPriceMinor).toBe(world.customerPriceMinor);
 
     // And the public list, which is the page the seed tells people to open. An approved offer
     // that was never published reaches the first assertion and fails this one.
     const list = await offerListRoute(request("/api/v1/offers", "GET"));
     expect(list.status).toBe(200);
     const body = await list.json();
-    const ids = (body.offers as { id: string }[]).map((entry) => entry.id);
+    const ids = (body.items as { id: string }[]).map((entry) => entry.id);
     expect(ids).toContain(world.offerId);
   });
 
