@@ -39,6 +39,7 @@ export const STAFF_PERMISSIONS = [
   "branch:reject",
   "branch:pause",
   "branch:resume",
+  "branch:set_capacity",
 
   // Controlled service catalogue
   "service_catalog:read",
@@ -130,6 +131,7 @@ export const ROLE_PERMISSIONS_CATALOG: Record<StaffRole, ReadonlySet<StaffPermis
     "branch:reject",
     "branch:pause",
     "branch:resume",
+    "branch:set_capacity",
     "service_catalog:read",
     "service_catalog:manage",
     "vehicle_catalog:manage",

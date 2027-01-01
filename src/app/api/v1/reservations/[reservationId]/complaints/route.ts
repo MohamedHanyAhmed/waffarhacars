@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { assertUuidParam, parseBody, withReservationApi } from "@/lib/reservation/http";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { createAuditFingerprint } from "@/lib/dal/audit";
 import { FileComplaintSchema, complaintResponse, fileComplaint } from "@/lib/dispute/complain";
 
@@ -37,10 +37,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ reservatio
       );
     }
 
-    const clientIp =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      undefined;
+    const clientIp = resolveClientIpFromHeaders(req.headers);
 
     return complaintResponse(
       await fileComplaint(
@@ -48,7 +45,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ reservatio
         // The path is the authority on which booking this is about, so a body naming a
         // different one is refused rather than quietly preferred either way.
         { ...input, reservationId: id },
-        clientIp ? createAuditFingerprint(clientIp) : undefined
+        createAuditFingerprint(clientIp)
       )
     );
   });

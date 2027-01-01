@@ -435,6 +435,36 @@ describe("Customer reservations through real sessions, routes, and PostgreSQL", 
     expect(again.response.status).toBe(201);
   });
 
+  it("refuses to book one car at two workshops at the same time", async () => {
+    const f = await fixture();
+    const elsewhere = await fixture();
+    const db = getPrisma();
+    expect((await book(f)).response.status).toBe(201);
+
+    // The second workshop serves a different model, so the car is made to match it. What is
+    // under test is the car's own calendar, which the fitment rule would otherwise hide.
+    const fits = await db.customerVehicle.findUniqueOrThrow({
+      where: { id: elsewhere.vehicleId },
+    });
+    await db.customerVehicle.update({
+      where: { id: f.vehicleId },
+      data: { makeId: fits.makeId, modelId: fits.modelId, modelYear: fits.modelYear },
+    });
+    const there = {
+      offerId: elsewhere.offerId,
+      customerVehicleId: f.vehicleId,
+      session: f.customer.session,
+    };
+
+    const clash = await book(elsewhere, there);
+    expect(clash.response.status).toBe(409);
+    expect(clash.body.error).toBe("VEHICLE_ALREADY_BOOKED");
+
+    // The next day the car is free.
+    const later = await book(elsewhere, { ...there, scheduledStartAt: startAt(48) });
+    expect(later.response.status).toBe(201);
+  });
+
   it("rotates the pass and retires the previous token", async () => {
     const f = await fixture();
     const db = getPrisma();

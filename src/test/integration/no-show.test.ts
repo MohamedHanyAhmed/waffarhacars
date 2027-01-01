@@ -124,6 +124,15 @@ describe("Missed arrivals through real sessions, routes, and PostgreSQL", () => 
     expect(await getPrisma().arrivalFailureReport.count({ where: { reservationId } })).toBe(1);
   });
 
+  it("refuses a report about a booking that does not exist", async () => {
+    const { staff } = await late();
+
+    const { response, body } = await report(staff.session, { reservationId: crypto.randomUUID() });
+
+    expect(response.status).toBe(409);
+    expect(body.error).toBe("RESERVATION_NOT_REPORTABLE");
+  });
+
   it("refuses a report from another provider's staff", async () => {
     const { reservationId } = await late();
     const other = await fixture();

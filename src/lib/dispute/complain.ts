@@ -78,20 +78,23 @@ export async function fileComplaint(
         };
       }
 
-      const reject = async (reason: Reason): Promise<ComplaintResult> => {
+      const reject = async (
+        reason: Reason,
+        reservationId: string | null = input.reservationId
+      ): Promise<ComplaintResult> => {
         const row = await tx.reservationCommand.create({
           data: {
             commandId: input.commandId,
             actorUserId: actor.userId,
             action,
-            reservationId: input.reservationId,
+            reservationId,
             fingerprint,
             outcome: "REJECTED",
             httpStatus: REASON_STATUS[reason],
             errorCode: reason,
           },
         });
-        return { command: receipt(row), reservationId: input.reservationId, filed: false };
+        return { command: receipt(row), reservationId, filed: false };
       };
 
       const [reservation] = await tx.$queryRaw<
@@ -111,7 +114,9 @@ export async function fileComplaint(
       // A reservation that does not exist and one belonging to somebody else answer alike:
       // probing ids should not tell a stranger which bookings are real.
       if (!reservation || !isPartyToReservation(reservation, actor)) {
-        return reject("NOT_PARTY_TO_RESERVATION");
+        // So the command records no reservation in either case. An unknown id cannot be stored,
+        // and storing only the real ones would let the receipt tell the two apart.
+        return reject("NOT_PARTY_TO_RESERVATION", null);
       }
       if (!canComplainAbout(reservation.status)) {
         return reject("RESERVATION_NOT_COMPLAINABLE");

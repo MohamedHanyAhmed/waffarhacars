@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import type { SettlementBatchStatus } from "@/generated/prisma/client";
 import { AuthorizationError, assertStaffPermission } from "@/lib/dal";
+import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { createAuditFingerprint } from "@/lib/dal/audit";
 import { getServerEnv } from "@/lib/env";
 import { validateRequestOrigin } from "@/lib/security/origin";
@@ -81,17 +82,14 @@ export async function POST(req: NextRequest): Promise<Response> {
       );
     }
 
-    const clientIp =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      undefined;
+    const clientIp = resolveClientIpFromHeaders(req.headers);
 
     return Response.json(
       await generateBatch(
         { userId: actor.userId },
         parsed.data,
         new Date(),
-        clientIp ? createAuditFingerprint(clientIp) : undefined
+        createAuditFingerprint(clientIp)
       ),
       { status: 201, headers: { "Cache-Control": "no-store" } }
     );

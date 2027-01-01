@@ -115,6 +115,8 @@ export function hashEmailIdentifier(email: string, secretKey: string): string {
  * PostgreSQL atomic fixed-window rate limiter.
  *
  * Utilizes atomic INSERT ... ON CONFLICT ("key") DO UPDATE RETURNING points, expireAt.
+ * The columns hold UTC without a zone, so the clock is converted explicitly: comparing a bare NOW()
+ * would use the database session's time zone and, in Cairo's, treat every window as expired.
  * Guaranteed zero read-modify-write race conditions even under extreme concurrency.
  */
 export async function checkRateLimit(
@@ -129,17 +131,17 @@ export async function checkRateLimit(
   // Atomic PostgreSQL upsert returning exact serialized counter
   const result = await prisma.$queryRaw<Array<{ points: number; expireAt: Date }>>`
     INSERT INTO "rate_limit_bucket" ("key", "points", "expireAt", "createdAt", "updatedAt")
-    VALUES (${key}, 1, ${nextExpireAt}, NOW(), NOW())
+    VALUES (${key}, 1, ${nextExpireAt}, (NOW() AT TIME ZONE 'UTC'), (NOW() AT TIME ZONE 'UTC'))
     ON CONFLICT ("key") DO UPDATE
     SET "points" = CASE
-        WHEN "rate_limit_bucket"."expireAt" <= NOW() THEN 1
+        WHEN "rate_limit_bucket"."expireAt" <= (NOW() AT TIME ZONE 'UTC') THEN 1
         ELSE "rate_limit_bucket"."points" + 1
     END,
     "expireAt" = CASE
-        WHEN "rate_limit_bucket"."expireAt" <= NOW() THEN ${nextExpireAt}
+        WHEN "rate_limit_bucket"."expireAt" <= (NOW() AT TIME ZONE 'UTC') THEN ${nextExpireAt}
         ELSE "rate_limit_bucket"."expireAt"
     END,
-    "updatedAt" = NOW()
+    "updatedAt" = (NOW() AT TIME ZONE 'UTC')
     RETURNING "points", "expireAt";
   `;
 
@@ -181,7 +183,7 @@ export async function peekRateLimit(key: string, limit: number): Promise<RateLim
 
   const rows = await prisma.$queryRaw<Array<{ points: number; expireAt: Date }>>`
     SELECT "points", "expireAt" FROM "rate_limit_bucket"
-    WHERE "key" = ${key} AND "expireAt" > NOW()
+    WHERE "key" = ${key} AND "expireAt" > (NOW() AT TIME ZONE 'UTC')
     LIMIT 1
   `;
 

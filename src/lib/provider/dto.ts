@@ -72,6 +72,7 @@ export const BranchDtoSchema = z.object({
     z.number().min(31.05).max(31.75)
   ),
   contactPhone: z.string().min(1).max(20),
+  concurrentCapacity: z.number().int().nonnegative().optional(),
   operatingHours: OperatingHoursSchema,
   status: CanonicalBranchStatusSchema,
   version: z.number().int().nonnegative(),

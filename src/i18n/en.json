@@ -793,6 +793,15 @@
       "hoursConfirmedRequired": "You must explicitly confirm the actual operating hours for this branch.",
       "saveBranch": "Save Branch",
       "savingBranch": "Saving branch...",
+      "capacityLabel": "Cars at once",
+      "capacityHelp": "How many cars this branch can work on at the same time (1 to 50). Customers can't book beyond this.",
+      "capacityInvalid": "Enter a whole number from 1 to 50.",
+      "capacityTitle": "Change cars at once",
+      "capacityChangeNote": "This applies to new bookings only. Bookings already made are kept, even if they exceed the new number.",
+      "capacitySave": "Save",
+      "capacitySaved": "The number of cars at once was updated.",
+      "capacityConflict": "This branch was changed by someone else. Check the details and save again.",
+      "capacityFailed": "The change was not saved. Try again.",
       "noBranchesNotice": "At least one branch is required before this organization can be submitted for review."
     },
     "review": {

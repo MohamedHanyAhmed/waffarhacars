@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { AuthorizationError } from "@/lib/dal";
 import { createAuditFingerprint } from "@/lib/dal/audit";
 import { getServerEnv } from "@/lib/env";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { validateRequestOrigin } from "@/lib/security/origin";
 import { providerStaffActor } from "@/lib/provider/actor";
 import { ReservationError } from "@/lib/reservation/service";
@@ -55,17 +55,10 @@ export async function POST(req: NextRequest): Promise<Response> {
       throw new CheckInError(400, "INVALID_PAYLOAD", "Request body failed validation.");
     }
 
-    const clientIp =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-      req.headers.get("x-real-ip") ||
-      undefined;
+    const clientIp = resolveClientIpFromHeaders(req.headers);
 
     return checkInResponse(
-      await executeCheckIn(
-        actor,
-        parsed.data,
-        clientIp ? createAuditFingerprint(clientIp) : undefined
-      )
+      await executeCheckIn(actor, parsed.data, createAuditFingerprint(clientIp))
     );
   } catch (error) {
     if (error instanceof CheckInError) return error.toResponse();

@@ -325,6 +325,28 @@ describe("Disputes through real sessions, routes, and PostgreSQL", () => {
     expect((await dismiss(undefined, visit.reservationId)).response.status).toBe(401);
   });
 
+  it("answers alike for a booking that does not exist and one that is somebody else's", async () => {
+    const visit = await checkedIn();
+    const stranger = await fixture();
+    const staff = await expectStaff(stranger);
+
+    for (const [complain, session] of [
+      [customerComplains, stranger.customer.session],
+      [providerComplains, staff.session],
+    ] as const) {
+      for (const reservationId of [crypto.randomUUID(), visit.reservationId]) {
+        const commandId = crypto.randomUUID();
+        // Sent twice: a retry replays the stored answer, which must give away no more.
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const { response, body } = await complain(session, reservationId, { commandId });
+          expect(response.status).toBe(403);
+          expect(body.error).toBe("NOT_PARTY_TO_RESERVATION");
+          expect(body.command.reservationId).toBeNull();
+        }
+      }
+    }
+  });
+
   it("refuses a second dispute over one visit", async () => {
     const visit = await complainedAbout();
     expect((await open(visit.f.ops.session, visit.reservationId)).response.status).toBe(201);

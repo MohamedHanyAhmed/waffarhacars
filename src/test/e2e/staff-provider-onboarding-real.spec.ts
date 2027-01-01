@@ -302,6 +302,7 @@ test.describe("Real PostgreSQL Staff Provider Onboarding & Operations Vetting E2
       await salesPage.fill("#branch-latitude", "30.0543");
       await salesPage.fill("#branch-longitude", "31.3321");
       await salesPage.fill("#branchContactPhone", "+201098765432");
+      await salesPage.fill("#branchCapacity", "3");
 
       // Explicitly confirm actual operating hours
       await salesPage.check("#confirm-operating-hours");
@@ -317,6 +318,7 @@ test.describe("Real PostgreSQL Staff Provider Onboarding & Operations Vetting E2
       expect(dbBranch.branchCode).toBe(`BR-REAL-${uid}`);
       expect(Number(dbBranch.latitude)).toBeCloseTo(30.0543, 4);
       expect(Number(dbBranch.longitude)).toBeCloseTo(31.3321, 4);
+      expect(dbBranch.concurrentCapacity).toBe(3);
 
       // 6. Sales submits provider for review
       await salesPage.locator("button:has-text('Submit for Review')").first().click();
@@ -399,6 +401,18 @@ test.describe("Real PostgreSQL Staff Provider Onboarding & Operations Vetting E2
       });
       expect(dbProviderActive.status).toBe("ACTIVE");
       expect(dbProviderActive.activatedAt).not.toBeNull();
+
+      // Operations changes how many cars the live branch takes at once
+      await opsPage.getByRole("button", { name: "Change cars at once" }).click();
+      const capacityDialog = opsPage.getByRole("dialog");
+      await capacityDialog.locator("#branchCapacity").fill("5");
+      await capacityDialog.getByRole("button", { name: "Save" }).click();
+      await expect(capacityDialog).toBeHidden();
+      await expect(opsPage.getByTestId(`branch-capacity-${dbBranch.id}`)).toContainText("5");
+      const dbBranchResized = await prisma.providerBranch.findUniqueOrThrow({
+        where: { id: dbBranch.id },
+      });
+      expect(dbBranchResized.concurrentCapacity).toBe(5);
 
       // 11. Verify rendering in English on salesPage
       await salesPage.goto(`/staff/providers/${providerId}`);
