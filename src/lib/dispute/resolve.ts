@@ -411,6 +411,33 @@ export async function resolveDispute(
   );
 }
 
+const accountSelect = {
+  id: true,
+  raisedBy: true,
+  category: true,
+  description: true,
+  filedAt: true,
+} satisfies Prisma.DisputeComplaintSelect;
+
+/** Enough to know which visit this is and what was promised. The customer is not identified. */
+const visitSelect = {
+  status: true,
+  version: true,
+  branchId: true,
+  scheduledStartAt: true,
+  snapshot: {
+    select: {
+      titleEn: true,
+      titleAr: true,
+      currency: true,
+      customerPriceMinor: true,
+      branchNameEn: true,
+      branchNameAr: true,
+      branchContactPhone: true,
+    },
+  },
+} satisfies Prisma.ReservationSelect;
+
 /** The operations queue: complaints awaiting a case, and cases awaiting a decision. */
 export async function listDisputes(limit = 100) {
   const prisma = getPrisma();
@@ -419,13 +446,9 @@ export async function listDisputes(limit = 100) {
     prisma.disputeComplaint.findMany({
       where: { status: "PENDING" },
       select: {
-        id: true,
+        ...accountSelect,
         reservationId: true,
-        raisedBy: true,
-        category: true,
-        description: true,
-        filedAt: true,
-        reservation: { select: { status: true, version: true, branchId: true } },
+        reservation: { select: visitSelect },
       },
       orderBy: { filedAt: "asc" },
       take: limit,
@@ -437,21 +460,22 @@ export async function listDisputes(limit = 100) {
         reservationId: true,
         openedAt: true,
         openedByUserId: true,
-        reservation: { select: { status: true, version: true, branchId: true } },
+        reservation: {
+          select: {
+            ...visitSelect,
+            // Both accounts travel with the case: whoever decides it has to read them.
+            disputeComplaints: {
+              where: { status: "OPENED" },
+              select: accountSelect,
+              orderBy: { filedAt: "asc" },
+            },
+          },
+        },
       },
       orderBy: { openedAt: "asc" },
       take: limit,
     }),
   ]);
 
-  return {
-    pendingComplaints: pending.map((complaint) => ({
-      ...complaint,
-      filedAt: complaint.filedAt.toISOString(),
-    })),
-    openCases: open.map((openCase) => ({
-      ...openCase,
-      openedAt: openCase.openedAt.toISOString(),
-    })),
-  };
+  return { pendingComplaints: pending, openCases: open };
 }

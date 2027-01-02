@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import crypto from "node:crypto";
 import { getPrisma } from "@/lib/db";
+import { DisputeQueueSchema } from "@/lib/dispute/queue-contract";
+import { GET as listReservationsRoute } from "@/app/api/v1/reservations/route";
 import { POST as customerComplaintRoute } from "@/app/api/v1/reservations/[reservationId]/complaints/route";
 import { POST as providerComplaintRoute } from "@/app/api/v1/provider/complaints/route";
 import { GET as queueRoute } from "@/app/api/v1/staff/disputes/route";
@@ -571,5 +573,52 @@ describe("Disputes through real sessions, routes, and PostgreSQL", () => {
         (openCase: { reservationId: string }) => openCase.reservationId === visit.reservationId
       )
     ).toBe(true);
+  });
+
+  it("gives whoever decides a case both accounts and the agreed terms", async () => {
+    const visit = await complainedAbout();
+    const workshop = await providerComplains(visit.staff.session, visit.reservationId);
+    expect(workshop.response.status).toBe(201);
+
+    const readQueue = async () => {
+      const response = await queueRoute(
+        request("/api/v1/staff/disputes", "GET", visit.f.ops.session)
+      );
+      // The screen refuses anything that does not parse, so this is the same test it applies.
+      return DisputeQueueSchema.parse(await response.json());
+    };
+    const waiting = (await readQueue()).pendingComplaints.filter(
+      (complaint) => complaint.reservationId === visit.reservationId
+    );
+    expect(waiting.map((complaint) => complaint.raisedBy)).toEqual(["CUSTOMER", "PROVIDER_STAFF"]);
+    expect(waiting[0].reservation.snapshot?.customerPriceMinor).toBe(
+      CUSTOMER_PRICE_MINOR.toString()
+    );
+
+    await open(visit.f.ops.session, visit.reservationId);
+    const openCase = (await readQueue()).openCases.find(
+      (candidate) => candidate.reservationId === visit.reservationId
+    );
+    expect(openCase?.reservation.version).toBe(3);
+    expect(openCase?.reservation.disputeComplaints.map((account) => account.description)).toEqual(
+      waiting.map((complaint) => complaint.description)
+    );
+  });
+
+  it("shows a customer their own report but not the workshop's", async () => {
+    const visit = await checkedIn();
+    const own = async () => {
+      const response = await listReservationsRoute(
+        request("/api/v1/reservations", "GET", visit.f.customer.session)
+      );
+      const { data } = await response.json();
+      return data.find((row: { id: string }) => row.id === visit.reservationId).disputeComplaints;
+    };
+    await providerComplains(visit.staff.session, visit.reservationId);
+    expect(await own()).toEqual([]);
+    await customerComplains(visit.f.customer.session, visit.reservationId);
+    expect(await own()).toEqual([
+      { id: expect.any(String), status: "PENDING", filedAt: expect.any(String) },
+    ]);
   });
 });

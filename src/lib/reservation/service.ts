@@ -849,6 +849,11 @@ const reservationSelect = {
     where: { status: "ACTIVE" as const },
     select: { id: true, status: true, validFrom: true, validUntil: true, issuedAt: true },
   },
+  // Only the customer's own report. The workshop's account is for operations, not for them.
+  disputeComplaints: {
+    where: { raisedBy: "CUSTOMER" as const },
+    select: { id: true, status: true, filedAt: true },
+  },
 } satisfies Prisma.ReservationSelect;
 
 export async function listReservations(actor: { userId: string }) {

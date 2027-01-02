@@ -777,6 +777,11 @@ honestly rather than assumed.
   append-only reversal, double resolution, stale versions, replay, and the queue moving a
   complaint from one list to the other.
 
+- **Screens, added later:** `/staff/ops/disputes` shows both accounts and the agreed terms together,
+  for open cases as well as new complaints. Customers file from `/reservations` and workshops from
+  `/provider/terminal`, only while the car is checked in. The customer is not identified to
+  operations, and is never shown the workshop's account.
+
 #### PR 6B: Settlement batches and provider statements — **done**
 
 - **Business Outcome:** The platform can now invoice what it earns. Finance issues a workshop one

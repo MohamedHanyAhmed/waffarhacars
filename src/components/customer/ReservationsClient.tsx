@@ -6,6 +6,7 @@ import { useI18n } from "@/context/I18nContext";
 import { formatMinorUnits } from "@/lib/money";
 import { generateQrMatrix } from "@/lib/qr/qr-code";
 import { AlertCircle, Check, Clock, Copy, KeyRound, Loader2, MapPin } from "lucide-react";
+import { ComplaintCard } from "@/components/customer/ComplaintCard";
 import { ReviewCard } from "@/components/customer/ReviewCard";
 import { useCommandId } from "@/components/customer/account/AccountContent";
 import { cancelBooking, isUncertain } from "@/lib/customer/account-client";
@@ -26,6 +27,7 @@ type Reservation = {
   scheduledStartAt: string;
   scheduledEndAt: string;
   branch: Branch | null;
+  disputeComplaints?: Array<{ id: string }>;
   snapshot: {
     serviceNameEn: string;
     serviceNameAr: string;
@@ -290,6 +292,7 @@ export function ReservationsClient() {
             t={t}
             onReveal={reveal}
             onCancel={cancel}
+            onComplaintFiled={load}
             onCopy={copy}
           />
         ))}
@@ -307,6 +310,7 @@ function ReservationCard({
   t,
   onReveal,
   onCancel,
+  onComplaintFiled,
   onCopy,
 }: {
   reservation: Reservation;
@@ -317,6 +321,7 @@ function ReservationCard({
   t: (key: string) => string;
   onReveal: (reservation: Reservation, kind: "pass" | "code") => void;
   onCancel: (reservation: Reservation) => void;
+  onComplaintFiled: () => Promise<void>;
   onCopy: (value: string, id: string) => void;
 }) {
   const secondsLeft = useCountdown(revealed?.kind === "code" ? revealed.expiresAt : null);
@@ -423,6 +428,20 @@ function ReservationCard({
         </>
       ) : null}
 
+      {reservation.status === "CHECKED_IN" ? (
+        <ComplaintCard
+          reservationId={reservation.id}
+          alreadyFiled={(reservation.disputeComplaints ?? []).length > 0}
+          onFiled={onComplaintFiled}
+        />
+      ) : null}
+
+      {["DISPUTED", "RESOLVED_COMPLETED", "RESOLVED_CANCELLED"].includes(reservation.status) ? (
+        <p className="text-sm text-slate-700" data-testid="reservation-dispute">
+          {t(`complaint.status.${reservation.status}`)}
+        </p>
+      ) : null}
+
       {reservation.status === "CANCELLED" ? (
         <p className="text-xs font-bold text-slate-600" data-testid="reservation-cancelled">
           {t("reservations.cancelled")}
@@ -488,7 +507,7 @@ function ReservationCard({
         </div>
       ) : null}
 
-      {revealed?.kind === "code" ? (
+      {revealed?.kind === "code" && reservation.status === "CHECKED_IN" ? (
         <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-center space-y-2">
           <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-700">
             {t("reservations.codeLabel")}
