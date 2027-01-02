@@ -14,7 +14,7 @@ import {
 } from "@/lib/money";
 import { issuePassCredentials } from "./pass";
 import { issueCompletionCredential } from "./completion-pin";
-import { MINIMUM_BOOKING_LEAD_MINUTES } from "./booking-window";
+import { MAX_UPCOMING_BOOKINGS, MINIMUM_BOOKING_LEAD_MINUTES } from "./booking-window";
 import { isWithinOpeningHours } from "./opening-hours";
 import { RESERVATION_REVISION, canTransitionNow } from "./transitions";
 
@@ -190,20 +190,18 @@ async function lockBranchCapacity(tx: TxClient, branchId: string): Promise<void>
 }
 
 /**
- * Serialize the duplicate check for one customer, offer and vehicle.
+ * Serialize one customer's duplicate and upcoming-booking checks.
+ *
+ * Keyed by customer alone: two bookings for different cars must still wait for each other, or
+ * both could count the same bookings and pass the limit together.
  *
  * `$executeRaw`, not `$queryRaw`: `pg_advisory_xact_lock` returns `void`, and Prisma cannot
  * deserialize a void column, so the lock is taken and the call then fails on the way back
  * with P2010. `src/lib/otp/challenge-service.ts` takes its lock the same way; the fitment
  * services instead coerce the result with `IS NULL AS locked`.
  */
-async function lockCustomerBooking(
-  tx: TxClient,
-  customerUserId: string,
-  offerId: string,
-  customerVehicleId: string
-): Promise<void> {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`reservation:customer:${customerUserId}:${offerId}:${customerVehicleId}`}, 0))`;
+async function lockCustomerBooking(tx: TxClient, customerUserId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`reservation:customer:${customerUserId}`}, 0))`;
 }
 
 export async function priorCommand(
@@ -371,7 +369,7 @@ export async function createReservation(
       }
 
       if (!errorCode && offer && scheduledEndAt) {
-        await lockCustomerBooking(tx, actor.userId, input.offerId, input.customerVehicleId);
+        await lockCustomerBooking(tx, actor.userId);
         const [duplicate] = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM reservations
           WHERE "customerUserId" = ${actor.userId}::uuid AND "offerId" = ${input.offerId}::uuid
@@ -394,6 +392,17 @@ export async function createReservation(
           LIMIT 1
         `;
         if (clash) reject("VEHICLE_ALREADY_BOOKED", 409);
+
+        // Visits whose time has passed hold no place, so one nobody has closed yet does not
+        // count against the customer.
+        const upcoming = await tx.reservation.count({
+          where: {
+            customerUserId: actor.userId,
+            status: "CONFIRMED",
+            scheduledEndAt: { gt: new Date() },
+          },
+        });
+        if (upcoming >= MAX_UPCOMING_BOOKINGS) reject("TOO_MANY_UPCOMING_BOOKINGS", 409);
 
         if (!errorCode) {
           await lockBranchCapacity(tx, offer.branchId);

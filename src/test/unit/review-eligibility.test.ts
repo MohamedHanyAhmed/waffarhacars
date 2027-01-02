@@ -20,6 +20,7 @@ function visit(overrides: Record<string, unknown> = {}) {
     status: "COMPLETED" as ReservationStatus,
     customerUserId: CUSTOMER,
     completedAt: COMPLETED_AT,
+    worksAtProvider: false,
     ...overrides,
   };
 }
@@ -99,6 +100,15 @@ describe("Refusing a review", () => {
       "NOT_YOUR_RESERVATION"
     );
     expect(reviewRefusal(visit({ completedAt: null }), STRANGER, now)).toBe("NOT_YOUR_RESERVATION");
+  });
+
+  it("refuses someone who works at the workshop, without telling a stranger so", () => {
+    expect(reviewRefusal(visit({ worksAtProvider: true }), CUSTOMER, now)).toBe(
+      "WORKS_AT_PROVIDER"
+    );
+    expect(reviewRefusal(visit({ worksAtProvider: true }), STRANGER, now)).toBe(
+      "NOT_YOUR_RESERVATION"
+    );
   });
 
   it("refuses a visit that is not finished", () => {

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { assertStaffPermission, AuthorizationError } from "@/lib/dal";
+import { assertStaffPermission, assertTrustedOrigin, AuthorizationError } from "@/lib/dal";
 import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { getPrisma } from "@/lib/db";
 import { CreateProviderDraftSchema } from "@/lib/provider/validation";
@@ -9,6 +9,7 @@ import { normalizeProviderDto } from "@/lib/provider/dto";
 export async function POST(req: NextRequest): Promise<Response> {
   try {
     const actor = await assertStaffPermission(req.headers, "provider:create");
+    assertTrustedOrigin(req);
     const json = await req.json().catch(() => null);
     const parsed = CreateProviderDraftSchema.safeParse(json);
 

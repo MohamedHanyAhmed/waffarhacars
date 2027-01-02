@@ -124,6 +124,15 @@ test.describe("Customer review UI contract", () => {
     await expect(page.locator('[data-testid="review-unavailable"]')).toContainText(/closed/i);
   });
 
+  test("tells someone who works at the center why they cannot review it", async ({ page }) => {
+    await mockReservations(page);
+    await mockReview(page, reviewState({ canReview: false, refusedBecause: "WORKS_AT_PROVIDER" }));
+    await page.goto("/reservations");
+
+    await expect(page.locator('[data-testid="review-form"]')).toHaveCount(0);
+    await expect(page.locator('[data-testid="review-unavailable"]')).toContainText(/work at/i);
+  });
+
   test("reads back a submitted review, including its two confirmations", async ({ page }) => {
     await mockReservations(page);
     await mockReview(

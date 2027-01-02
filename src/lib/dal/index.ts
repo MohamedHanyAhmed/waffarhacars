@@ -2,6 +2,7 @@ import "server-only";
 import { getAuth } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
 import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
+import { validateRequestOrigin } from "@/lib/security/origin";
 import {
   isStaffSessionExpired,
   needsActivityRefresh,
@@ -36,6 +37,18 @@ export class AuthorizationError extends Error {
       { error: this.code, message: this.message },
       { status: this.status, headers: { "Cache-Control": "no-store" } }
     );
+  }
+}
+
+/**
+ * Refuses a state-changing request that did not come from one of our own pages.
+ *
+ * Every POST, PUT, PATCH and DELETE handler needs this or a wrapper that does the same;
+ * src/test/unit/request-origin-guard.test.ts fails for any that has neither.
+ */
+export function assertTrustedOrigin(req: Parameters<typeof validateRequestOrigin>[0]): void {
+  if (!validateRequestOrigin(req).valid) {
+    throw new AuthorizationError(403, "ORIGIN_DENIED", "Request origin is not allowed.");
   }
 }
 

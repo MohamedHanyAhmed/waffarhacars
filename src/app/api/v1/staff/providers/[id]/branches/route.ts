@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { assertStaffPermission, AuthorizationError } from "@/lib/dal";
+import { assertStaffPermission, assertTrustedOrigin, AuthorizationError } from "@/lib/dal";
 import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { getPrisma } from "@/lib/db";
 import { CreateBranchDraftSchema } from "@/lib/provider/validation";
@@ -12,6 +12,7 @@ export async function POST(
 ): Promise<Response> {
   try {
     const actor = await assertStaffPermission(req.headers, "branch:create");
+    assertTrustedOrigin(req);
     const { id } = await params;
     const json = await req.json().catch(() => null);
     const parsed = CreateBranchDraftSchema.safeParse(json);

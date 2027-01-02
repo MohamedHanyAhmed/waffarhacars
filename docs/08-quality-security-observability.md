@@ -47,7 +47,9 @@ Use OWASP ASVS 5.0 as the verification catalogue and the OWASP API Security Top 
 | Admin changes provider billing/collection account | MFA, maker-checker, cooling period/alert, immutable audit                                       |
 | Price/client tampering                            | server-side pricing and reservation snapshot                                                    |
 | Cancellation plus completion race                 | serialized/atomic reservation transition and completion eligibility lock                        |
-| Fake review                                       | only completed reservation can review; one per reservation                                      |
+| Fake review                                       | only completed reservation can review; one per reservation; never by that workshop's staff      |
+| One account fills a branch's calendar             | at most 5 upcoming bookings per customer, counted under a per-customer lock                     |
+| Sign-in texts sent to run up cost or lock numbers | daily caps per number, per address, per address and number, and platform-wide                   |
 | Support agent data scraping                       | least privilege, masked data, query/export limits, access anomaly alerts                        |
 | Spreadsheet formula injection                     | escape risky leading characters in CSV/XLSX exports                                             |
 

@@ -241,6 +241,7 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       method: "POST",
       headers: {
         "content-type": "application/json",
+        origin: "http://localhost:3000",
         cookie: sales.cookie,
         "x-forwarded-for": "198.51.100.1",
       },
@@ -273,6 +274,7 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
         method: "POST",
         headers: {
           "content-type": "application/json",
+          origin: "http://localhost:3000",
           cookie: sales.cookie,
           "x-forwarded-for": "198.51.100.1",
         },
@@ -312,6 +314,7 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
         method: "POST",
         headers: {
           "content-type": "application/json",
+          origin: "http://localhost:3000",
           cookie: sales.cookie,
           "x-forwarded-for": "198.51.100.1",
         },
@@ -345,7 +348,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${providerData.id}/activate`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 2 }),
       }
     );
@@ -363,6 +370,7 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
         method: "POST",
         headers: {
           "content-type": "application/json",
+          origin: "http://localhost:3000",
           cookie: ops.cookie,
           "x-forwarded-for": "198.51.100.2",
         },
@@ -392,6 +400,7 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
         method: "POST",
         headers: {
           "content-type": "application/json",
+          origin: "http://localhost:3000",
           cookie: ops.cookie,
           "x-forwarded-for": "198.51.100.2",
         },
@@ -507,7 +516,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/activate`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 1,
           legalIdentityChecked: true,
@@ -532,7 +545,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/activate`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 1,
           legalIdentityChecked: true,
@@ -640,7 +657,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${p1.id}/branches/${b2.id}`,
       {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 1, nameEn: "Hijacked Branch Name" }),
       }
     );
@@ -656,7 +677,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${p1.id}/branches/${b2.id}/activate`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 1,
           legalIdentityChecked: true,
@@ -724,7 +749,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${activeProvider.id}`,
       {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 3, nameEn: "Illegal Edit" }),
       }
     );
@@ -740,7 +769,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${activeProvider.id}/branches/${branch.id}`,
       {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 2, nameEn: "Illegal Branch Edit" }),
       }
     );
@@ -761,7 +794,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
 
     const req1 = new NextRequest("http://localhost:3000/api/v1/staff/providers", {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: sales.cookie },
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+        cookie: sales.cookie,
+      },
       body: JSON.stringify({
         nameEn: "Provider One",
         nameAr: "مزود أول",
@@ -782,7 +819,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     // Attempt second provider with duplicate Tax ID -> 409 TAX_ID_ALREADY_EXISTS
     const reqDuplicateTax = new NextRequest("http://localhost:3000/api/v1/staff/providers", {
       method: "POST",
-      headers: { "content-type": "application/json", cookie: sales.cookie },
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+        cookie: sales.cookie,
+      },
       body: JSON.stringify({
         nameEn: "Provider Two",
         nameAr: "مزود ثان",
@@ -805,7 +846,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${p1.id}/branches`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           branchCode: "CODE-A",
           nameEn: "Branch A",
@@ -831,7 +876,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${p1.id}/branches`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           branchCode: "CODE-A", // duplicate for p1
           nameEn: "Branch B",
@@ -887,13 +936,21 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     // Prepare two competing requests both expecting version 1
     const reqA = new NextRequest(`http://localhost:3000/api/v1/staff/providers/${provider.id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json", cookie: sales.cookie },
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+        cookie: sales.cookie,
+      },
       body: JSON.stringify({ expectedVersion: 1, nameEn: "Winner Update A" }),
     });
 
     const reqB = new NextRequest(`http://localhost:3000/api/v1/staff/providers/${provider.id}`, {
       method: "PATCH",
-      headers: { "content-type": "application/json", cookie: sales.cookie },
+      headers: {
+        "content-type": "application/json",
+        origin: "http://localhost:3000",
+        cookie: sales.cookie,
+      },
       body: JSON.stringify({ expectedVersion: 1, nameEn: "Competing Update B" }),
     });
 
@@ -976,7 +1033,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/pause`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 3,
           reasonCode: "OPERATIONAL_HOLD",
@@ -997,7 +1058,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/resume`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 4 }),
       }
     );
@@ -1014,7 +1079,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/pause`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 2,
           reasonCode: "MAINTENANCE_OR_RENOVATION",
@@ -1035,7 +1104,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/resume`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 3 }),
       }
     );
@@ -1048,13 +1121,21 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     expect(resumedBranch.version).toBe(4);
 
     // 5. Change how many cars the live branch takes at once
-    const setCapacity = (cookie: string, body: Record<string, unknown>) =>
+    const setCapacity = (
+      cookie: string,
+      body: Record<string, unknown>,
+      origin = "http://localhost:3000"
+    ) =>
       setBranchCapacityHandler(
         new NextRequest(
           `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/capacity`,
           {
             method: "POST",
-            headers: { "content-type": "application/json", cookie },
+            headers: {
+              "content-type": "application/json",
+              origin,
+              cookie,
+            },
             body: JSON.stringify(body),
           }
         ),
@@ -1063,6 +1144,9 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const sales = await createAuthenticatedStaffUser("SALES_AGENT", "SALES");
     const wanted = { expectedVersion: 4, concurrentCapacity: 3 };
     expect((await setCapacity(sales.cookie, wanted)).status).toBe(403);
+    const foreign = await setCapacity(ops.cookie, wanted, "https://evil.example");
+    expect(foreign.status).toBe(403);
+    expect((await foreign.json()).error).toBe("ORIGIN_DENIED");
     for (const concurrentCapacity of [0, 51, 1.5]) {
       const invalid = await setCapacity(ops.cookie, { expectedVersion: 4, concurrentCapacity });
       expect(invalid.status).toBe(400);
@@ -1117,7 +1201,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/reject`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 2,
           remediable: true,
@@ -1139,7 +1227,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${provider.id}`,
       {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 3, nameEn: "Corrected Rejection Test Auto" }),
       }
     );
@@ -1159,7 +1251,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/reject`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 5,
           remediable: false,
@@ -1180,7 +1276,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${provider.id}`,
       {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 6, nameEn: "Blocked Edit" }),
       }
     );
@@ -1244,7 +1344,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/reject`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 1,
           remediable: true,
@@ -1273,7 +1377,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/reject`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 2,
           remediable: false,
@@ -1294,7 +1402,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${provider.id}/submit`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 3 }),
       }
     );
@@ -1308,7 +1420,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/reject`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 2,
           remediable: false,
@@ -1416,7 +1532,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branchA.id}/reject`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: branchA.version,
           remediable: true,
@@ -1546,7 +1666,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/branches/${branch.id}/pause`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 1,
           reasonCode: "OPERATIONAL_HOLD",
@@ -1564,7 +1688,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/branches/${branch.id}/resume`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 2 }),
       }
     );
@@ -1648,7 +1776,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branchA.id}/activate`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 1,
           legalIdentityChecked: true,
@@ -1676,7 +1808,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branchB.id}/reject`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 1,
           remediable: true,
@@ -1721,7 +1857,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${provider.id}/branches/${branchB.id}`,
       {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: dbBranchBAfterReject.version,
           streetAddressEn: "Corrected Address Beta 456",
@@ -1738,7 +1878,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${provider.id}/submit`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: dbProviderAfterReject.version }),
       }
     );
@@ -1753,7 +1897,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/activate`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 4 }),
       }
     );
@@ -1769,7 +1917,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branchA.id}/activate`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: dbBranchAAfterReject.version,
           legalIdentityChecked: true,
@@ -1789,7 +1941,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/activate`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 4 }),
       }
     );
@@ -1873,7 +2029,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/reject`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 1,
           remediable: true,
@@ -1908,7 +2068,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${provider.id}/branches/${branch.id}`,
       {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 2,
           streetAddressEn: "25 Abbas El Akkad St, Building 4",
@@ -1926,7 +2090,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${provider.id}/submit`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 3 }),
       }
     );
@@ -1940,7 +2108,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/activate`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 3,
           legalIdentityChecked: true,
@@ -1960,7 +2132,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/activate`,
       {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 4 }),
       }
     );
@@ -2027,7 +2203,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${provider.id}`,
       {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 1, nameEn: "Blocked Competing Name" }),
       }
     );
@@ -2111,7 +2291,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${provider.id}`,
       {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 1, nameEn: "First Legitimate Update" }),
       }
     );
@@ -2131,7 +2315,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       `http://localhost:3000/api/v1/staff/providers/${provider.id}`,
       {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 1, nameEn: "Replayed Stale Update" }),
       }
     );
@@ -2221,7 +2409,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
         `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/activate`,
         {
           method: "POST",
-          headers: { "content-type": "application/json", cookie: ops.cookie },
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            cookie: ops.cookie,
+          },
           body: JSON.stringify({
             expectedVersion: 1,
             legalIdentityChecked: true,
@@ -2285,7 +2477,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const createProvRes = await createProviderHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/providers", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           nameEn: "Boundary Auto Center",
           nameAr: "مركز باوندري للسيارات",
@@ -2307,7 +2503,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const createBranchRes = await createBranchHandler(
       new NextRequest(`http://localhost:3000/api/v1/staff/providers/${createdProv.id}/branches`, {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           branchCode: `BND-BR-${uid}`,
           nameEn: "New Cairo Branch",
@@ -2403,7 +2603,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const createRes = await createProviderHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/providers", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           nameEn: "Original Name En",
           nameAr: "الاسم الأصلي بالعربية",
@@ -2426,7 +2630,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const createBranchRes = await createBranchHandler(
       new NextRequest(`http://localhost:3000/api/v1/staff/providers/${provider.id}/branches`, {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           branchCode: `BR-MAADI-${uid}`,
           nameEn: "Maadi Branch",
@@ -2450,7 +2658,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const conflictRes = await updateProviderHandler(
       new NextRequest(`http://localhost:3000/api/v1/staff/providers/${provider.id}`, {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 99, // Stale version!
           nameEn: "Attempted Stale Update",
@@ -2466,7 +2678,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const invalidTaxRes = await updateProviderHandler(
       new NextRequest(`http://localhost:3000/api/v1/staff/providers/${provider.id}`, {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 1,
           taxRegistrationNumber: "12345", // Must be exactly 9 digits
@@ -2486,7 +2702,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const invalidCrRes = await updateProviderHandler(
       new NextRequest(`http://localhost:3000/api/v1/staff/providers/${provider.id}`, {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 1,
           commercialRegistrationNumber: "CR", // Less than 3 chars
@@ -2505,7 +2725,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const successfulPatchRes = await updateProviderHandler(
       new NextRequest(`http://localhost:3000/api/v1/staff/providers/${provider.id}`, {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 1,
           nameEn: "Updated Name En",
@@ -2538,7 +2762,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const submitRes = await submitProviderHandler(
       new NextRequest(`http://localhost:3000/api/v1/staff/providers/${provider.id}/submit`, {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 2 }),
       }),
       { params: Promise.resolve({ id: provider.id }) }
@@ -2552,7 +2780,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const blockedPatchRes = await updateProviderHandler(
       new NextRequest(`http://localhost:3000/api/v1/staff/providers/${provider.id}`, {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 3,
           nameEn: "Blocked While Pending",
@@ -2568,7 +2800,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const remediableRejectRes = await rejectProviderHandler(
       new NextRequest(`http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/reject`, {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: ops.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: ops.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 3,
           rejectionReason: "Commercial registration certificate copy unclear",
@@ -2588,7 +2824,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const correctedPatchRes = await updateProviderHandler(
       new NextRequest(`http://localhost:3000/api/v1/staff/providers/${provider.id}`, {
         method: "PATCH",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({
           expectedVersion: 4,
           commercialRegistrationNumber: `CR-CORRECTED-${uid}`,
@@ -2605,7 +2845,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const resubmitRes = await submitProviderHandler(
       new NextRequest(`http://localhost:3000/api/v1/staff/providers/${provider.id}/submit`, {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sales.cookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sales.cookie,
+        },
         body: JSON.stringify({ expectedVersion: 5 }),
       }),
       { params: Promise.resolve({ id: provider.id }) }
@@ -2627,7 +2871,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       const createRes = await createProviderHandler(
         new NextRequest("http://localhost:3000/api/v1/staff/providers", {
           method: "POST",
-          headers: { "content-type": "application/json", cookie: sales.cookie },
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            cookie: sales.cookie,
+          },
           body: JSON.stringify({
             nameEn: `Late Commit Test ${uid}`,
             nameAr: `اختبار التأخير ${uid}`,
@@ -2650,7 +2898,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       const patchRes = await updateProviderHandler(
         new NextRequest(`http://localhost:3000/api/v1/staff/providers/${prov.id}`, {
           method: "PATCH",
-          headers: { "content-type": "application/json", cookie: sales.cookie },
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            cookie: sales.cookie,
+          },
           body: JSON.stringify({
             expectedVersion: 1,
             nameEn: `Late Commit Committed ${uid}`,
@@ -2695,7 +2947,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       const createRes = await createProviderHandler(
         new NextRequest("http://localhost:3000/api/v1/staff/providers", {
           method: "POST",
-          headers: { "content-type": "application/json", cookie: sales.cookie },
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            cookie: sales.cookie,
+          },
           body: JSON.stringify({
             nameEn: `Duplicate Test ${uid}`,
             nameAr: `اختبار التكرار ${uid}`,
@@ -2716,7 +2972,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       const patch1 = await updateProviderHandler(
         new NextRequest(`http://localhost:3000/api/v1/staff/providers/${prov.id}`, {
           method: "PATCH",
-          headers: { "content-type": "application/json", cookie: sales.cookie },
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            cookie: sales.cookie,
+          },
           body: JSON.stringify({ expectedVersion: 1, nameEn: `First Dispatch ${uid}` }),
         }),
         { params: Promise.resolve({ id: prov.id }) }
@@ -2727,7 +2987,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       const patch2 = await updateProviderHandler(
         new NextRequest(`http://localhost:3000/api/v1/staff/providers/${prov.id}`, {
           method: "PATCH",
-          headers: { "content-type": "application/json", cookie: sales.cookie },
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            cookie: sales.cookie,
+          },
           body: JSON.stringify({ expectedVersion: 1, nameEn: `Duplicate Dispatch ${uid}` }),
         }),
         { params: Promise.resolve({ id: prov.id }) }
@@ -2754,7 +3018,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       const createRes = await createProviderHandler(
         new NextRequest("http://localhost:3000/api/v1/staff/providers", {
           method: "POST",
-          headers: { "content-type": "application/json", cookie: sales1.cookie },
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            cookie: sales1.cookie,
+          },
           body: JSON.stringify({
             nameEn: `Race Condition Test ${uid}`,
             nameAr: `اختبار التزامن ${uid}`,
@@ -2776,7 +3044,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
         updateProviderHandler(
           new NextRequest(`http://localhost:3000/api/v1/staff/providers/${prov.id}`, {
             method: "PATCH",
-            headers: { "content-type": "application/json", cookie: sales1.cookie },
+            headers: {
+              "content-type": "application/json",
+              origin: "http://localhost:3000",
+              cookie: sales1.cookie,
+            },
             body: JSON.stringify({ expectedVersion: 1, nameEn: `Agent 1 Update ${uid}` }),
           }),
           { params: Promise.resolve({ id: prov.id }) }
@@ -2784,7 +3056,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
         updateProviderHandler(
           new NextRequest(`http://localhost:3000/api/v1/staff/providers/${prov.id}`, {
             method: "PATCH",
-            headers: { "content-type": "application/json", cookie: sales2.cookie },
+            headers: {
+              "content-type": "application/json",
+              origin: "http://localhost:3000",
+              cookie: sales2.cookie,
+            },
             body: JSON.stringify({ expectedVersion: 1, nameEn: `Agent 2 Update ${uid}` }),
           }),
           { params: Promise.resolve({ id: prov.id }) }
@@ -2811,7 +3087,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       const createRes = await createProviderHandler(
         new NextRequest("http://localhost:3000/api/v1/staff/providers", {
           method: "POST",
-          headers: { "content-type": "application/json", cookie: sales.cookie },
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            cookie: sales.cookie,
+          },
           body: JSON.stringify({
             nameEn: `Barrier Provider ${uid}`,
             nameAr: `مزود الحاجز ${uid}`,
@@ -2857,7 +3137,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
         const updateMutationPromise = updateProviderHandler(
           new NextRequest(`http://localhost:3000/api/v1/staff/providers/${prov.id}`, {
             method: "PATCH",
-            headers: { "content-type": "application/json", cookie: sales.cookie },
+            headers: {
+              "content-type": "application/json",
+              origin: "http://localhost:3000",
+              cookie: sales.cookie,
+            },
             body: JSON.stringify({
               expectedVersion: 1,
               nameEn: `In-Flight Committed Name ${uid}`,
@@ -2929,7 +3213,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       const createRes = await createProviderHandler(
         new NextRequest("http://localhost:3000/api/v1/staff/providers", {
           method: "POST",
-          headers: { "content-type": "application/json", cookie: salesA.cookie },
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            cookie: salesA.cookie,
+          },
           body: JSON.stringify({
             nameEn: `Initial Provider ${uid}`,
             nameAr: `مزود أولي ${uid}`,
@@ -2954,7 +3242,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       const updateByBRes = await updateProviderHandler(
         new NextRequest(`http://localhost:3000/api/v1/staff/providers/${prov.id}`, {
           method: "PATCH",
-          headers: { "content-type": "application/json", cookie: salesB.cookie },
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            cookie: salesB.cookie,
+          },
           body: JSON.stringify({
             expectedVersion: 1,
             nameEn: `User B Concurrent Update ${uid}`,
@@ -3022,7 +3314,11 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
       const branchRes = await createBranchHandler(
         new NextRequest(`http://localhost:3000/api/v1/staff/providers/${fakeProviderId}/branches`, {
           method: "POST",
-          headers: { "content-type": "application/json", cookie: sales.cookie },
+          headers: {
+            "content-type": "application/json",
+            origin: "http://localhost:3000",
+            cookie: sales.cookie,
+          },
           body: JSON.stringify({
             branchCode: "BR-ORPHAN-FAIL",
             nameEn: "Orphan Branch",

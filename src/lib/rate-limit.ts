@@ -87,12 +87,38 @@ export function getClientIp(req: NextRequest): string {
 }
 
 /**
+ * The part of an address that identifies one connection, for use as a limit key.
+ *
+ * An IPv6 customer is handed a whole /64 and can use any address in it, so counting single
+ * addresses would let one machine reset its own limits. IPv4 addresses, including ones
+ * written in IPv6 form, are returned as they are.
+ */
+function limitScopeForIp(ip: string): string {
+  if (isIP(ip) !== 6) return ip;
+  let canonical: string;
+  try {
+    canonical = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
+  } catch {
+    return ip;
+  }
+  const [head, tail] = canonical.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups =
+    tail === undefined
+      ? left
+      : [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right];
+  if (groups.slice(0, 5).every((group) => group === "0") && groups[5] === "ffff") return ip;
+  return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
+/**
  * Hashes a normalized IP address to produce a safe, fixed-length rate-limit key token.
  */
 export function hashIpAddress(ip: string): string {
   return crypto
     .createHash("sha256")
-    .update(`ip:v1:${ip.trim().toLowerCase()}`)
+    .update(`ip:v1:${limitScopeForIp(ip.trim().toLowerCase())}`)
     .digest("hex")
     .slice(0, 32);
 }

@@ -37,6 +37,7 @@ const RawServerEnvSchema = z.object({
   // platform cap bounds total aggregator spend across all numbers; the kill
   // switch allows dispatch to be stopped without a redeploy.
   OTP_SMS_DAILY_CAP_PER_PHONE: z.coerce.number().int().min(1).max(100).default(10),
+  OTP_SMS_DAILY_CAP_PER_IP: z.coerce.number().int().min(1).max(100000).default(100),
   OTP_SMS_GLOBAL_DAILY_CAP: z.coerce.number().int().min(1).max(1000000).default(5000),
   OTP_SMS_DISPATCH_ENABLED: z
     .preprocess((value) => value ?? "true", z.enum(["true", "false"]))
@@ -73,6 +74,7 @@ export interface ServerEnv {
   OTP_DISPATCH_TIMEOUT_MS: number;
   TRUSTED_PROXY_HOPS: number;
   OTP_SMS_DAILY_CAP_PER_PHONE: number;
+  OTP_SMS_DAILY_CAP_PER_IP: number;
   OTP_SMS_GLOBAL_DAILY_CAP: number;
   OTP_SMS_DISPATCH_ENABLED: boolean;
   OFFER_EVIDENCE_PACKET_REPOSITORY_READY: boolean;
@@ -367,6 +369,7 @@ export function validateServerEnv(
     OTP_DISPATCH_TIMEOUT_MS: data.OTP_DISPATCH_TIMEOUT_MS,
     TRUSTED_PROXY_HOPS: data.TRUSTED_PROXY_HOPS,
     OTP_SMS_DAILY_CAP_PER_PHONE: data.OTP_SMS_DAILY_CAP_PER_PHONE,
+    OTP_SMS_DAILY_CAP_PER_IP: data.OTP_SMS_DAILY_CAP_PER_IP,
     OTP_SMS_GLOBAL_DAILY_CAP: data.OTP_SMS_GLOBAL_DAILY_CAP,
     OTP_SMS_DISPATCH_ENABLED: data.OTP_SMS_DISPATCH_ENABLED,
     OFFER_EVIDENCE_PACKET_REPOSITORY_READY: data.OFFER_EVIDENCE_PACKET_REPOSITORY_READY,

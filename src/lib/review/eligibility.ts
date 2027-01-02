@@ -49,10 +49,15 @@ export type ReviewableVisit = {
   status: ReservationStatus;
   customerUserId: string;
   completedAt: Date | null;
+  /** Whether the customer holds, or has held, a staff account at the workshop visited. */
+  worksAtProvider: boolean;
 };
 
 export type ReviewRefusal =
-  "NOT_YOUR_RESERVATION" | "RESERVATION_NOT_REVIEWABLE" | "REVIEW_WINDOW_CLOSED";
+  | "NOT_YOUR_RESERVATION"
+  | "WORKS_AT_PROVIDER"
+  | "RESERVATION_NOT_REVIEWABLE"
+  | "REVIEW_WINDOW_CLOSED";
 
 /**
  * Why this person may not review this visit, or null if they may.
@@ -66,6 +71,9 @@ export function reviewRefusal(
   now: Date
 ): ReviewRefusal | null {
   if (visit.customerUserId !== actorUserId) return "NOT_YOUR_RESERVATION";
+  // Staff can book and close their own visit, so completion alone does not make theirs a
+  // customer's opinion.
+  if (visit.worksAtProvider) return "WORKS_AT_PROVIDER";
   if (!isReviewableStatus(visit.status)) return "RESERVATION_NOT_REVIEWABLE";
   // A reviewable status with no completion record would mean the visit closed without one,
   // which nothing can produce; treated as not reviewable rather than assumed to be now.

@@ -848,6 +848,7 @@ describe("Server Auth Environment Validation", () => {
     it("defaults to a bounded per-phone and platform budget with dispatch enabled", () => {
       const env = validateServerEnv({ ...showcaseBase });
       expect(env.OTP_SMS_DAILY_CAP_PER_PHONE).toBe(10);
+      expect(env.OTP_SMS_DAILY_CAP_PER_IP).toBe(100);
       expect(env.OTP_SMS_GLOBAL_DAILY_CAP).toBe(5000);
       expect(env.OTP_SMS_DISPATCH_ENABLED).toBe(true);
     });
@@ -868,6 +869,9 @@ describe("Server Auth Environment Validation", () => {
       expect(() =>
         validateServerEnv({ ...showcaseBase, OTP_SMS_DAILY_CAP_PER_PHONE: "0" })
       ).toThrow("Configuration error: Invalid server environment configuration.");
+      expect(() => validateServerEnv({ ...showcaseBase, OTP_SMS_DAILY_CAP_PER_IP: "0" })).toThrow(
+        "Configuration error: Invalid server environment configuration."
+      );
       expect(() => validateServerEnv({ ...showcaseBase, OTP_SMS_GLOBAL_DAILY_CAP: "-1" })).toThrow(
         "Configuration error: Invalid server environment configuration."
       );

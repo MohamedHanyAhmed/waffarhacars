@@ -23,6 +23,17 @@ export function phoneSmsBudgetKey(phoneLookupHash: string): string {
  */
 export const GLOBAL_SMS_BUDGET_KEY = "sms:global:24h";
 
+/** Rate-limit bucket key for one address's daily SMS budget, for all numbers or just one. */
+export function ipSmsBudgetKey(hashedIp: string, phoneLookupHash?: string): string {
+  return phoneLookupHash ? `sms:ip:24h:${hashedIp}:${phoneLookupHash}` : `sms:ip:24h:${hashedIp}`;
+}
+
+/**
+ * Codes one address may cause for one number per day. Below the number's own daily cap, so a
+ * stranger working from a single address cannot use up the owner's whole allowance.
+ */
+export const MAX_DAILY_CODES_PER_IP_AND_PHONE = 6;
+
 export function getOtpDispatchTimeoutMs(): number {
   return getServerEnv().OTP_DISPATCH_TIMEOUT_MS;
 }
@@ -43,6 +54,7 @@ export type RequestOtpResult =
   | { success: false; error: "DISPATCH_LOST_RACE" }
   | { success: false; error: "DISPATCH_DISABLED" }
   | { success: false; error: "PHONE_DAILY_CAP_REACHED"; retryAfterSeconds: number }
+  | { success: false; error: "IP_DAILY_CAP_REACHED"; retryAfterSeconds: number }
   | { success: false; error: "GLOBAL_DAILY_CAP_REACHED"; retryAfterSeconds: number };
 
 export type VerifyOtpResult =
@@ -127,7 +139,7 @@ export function generateOtpCode(): string {
 export async function requestOtpChallenge(
   canonicalE164: string,
   purpose: OtpPurpose = OtpPurpose.CUSTOMER_AUTH,
-  options?: { timeoutMs?: number }
+  options?: { timeoutMs?: number; hashedIp?: string }
 ): Promise<RequestOtpResult> {
   const prisma = getPrisma();
   const env = getServerEnv();
@@ -173,6 +185,26 @@ export async function requestOtpChallenge(
       error: "PHONE_DAILY_CAP_REACHED",
       retryAfterSeconds: phoneBudget.retryAfterSeconds,
     };
+  }
+
+  const ipBudgets = options?.hashedIp
+    ? [
+        {
+          key: ipSmsBudgetKey(options.hashedIp, phoneLookupHash),
+          cap: MAX_DAILY_CODES_PER_IP_AND_PHONE,
+        },
+        { key: ipSmsBudgetKey(options.hashedIp), cap: env.OTP_SMS_DAILY_CAP_PER_IP },
+      ]
+    : [];
+  for (const { key, cap } of ipBudgets) {
+    const budget = await peekRateLimit(key, cap);
+    if (!budget.allowed) {
+      return {
+        success: false,
+        error: "IP_DAILY_CAP_REACHED",
+        retryAfterSeconds: budget.retryAfterSeconds,
+      };
+    }
   }
 
   const code = generateOtpCode();
@@ -356,6 +388,19 @@ export async function requestOtpChallenge(
       },
     });
   };
+
+  // The address's own budgets first, so a refused address costs the shared ones nothing.
+  for (const { key, cap } of ipBudgets) {
+    const charge = await checkRateLimit(key, cap, OTP_SMS_BUDGET_WINDOW_SECONDS);
+    if (!charge.allowed) {
+      await retirePendingForBudget();
+      return {
+        success: false,
+        error: "IP_DAILY_CAP_REACHED",
+        retryAfterSeconds: charge.retryAfterSeconds,
+      };
+    }
+  }
 
   const globalCharge = await checkRateLimit(
     GLOBAL_SMS_BUDGET_KEY,
