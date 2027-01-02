@@ -1,5 +1,7 @@
 # Anonymous customer discovery (PR 4C1)
 
+> **Since this was written:** signed-in customers can keep their cars at `/customer/cars` and book from an offer at `/customer/offers/{offerId}/book`. Statements below that booking is not offered describe PR 4C1 only. The offer list and detail pages are still anonymous and send no credentials.
+
 ## Scope and deployment boundary
 
 `/customer/offers` and `/customer/offers/{offerId}` provide bilingual read-only browsing of actual public API projections. They are not the showcase `/results` and `/offers/{id}` routes. The root surface composition excludes `DemoStateProvider`, demo scenario controls and simulated reservation navigation from the entire `/customer` namespace. Existing demo/staff URLs are unchanged. Customer metadata explicitly describes read-only browsing, not a booking service.

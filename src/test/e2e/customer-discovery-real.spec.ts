@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import crypto from "node:crypto";
 import pg from "pg";
 import {
   customerDiscoveryFixture,
@@ -153,11 +154,10 @@ test("anonymous English and Arabic mobile and desktop show actual published pric
     await expect(
       page.getByText(variant.locale === "ar" ? /لم يتم التحقق/ : /not.*checked/i).first()
     ).toBeVisible();
-    await expect(
-      page
-        .getByText(variant.locale === "ar" ? /الحجز.*غير متاح/ : /reservations.*not available/i)
-        .first()
-    ).toBeVisible();
+    await expect(page.getByTestId("discovery-book")).toHaveAttribute(
+      "href",
+      `${offerPath(target.offerId)}/book`
+    );
     await noDemoOrPrivateClaims(page);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
@@ -606,4 +606,96 @@ test("explicit and focus refresh remove stale success after actual withdrawal, p
       where: { branchId_categoryId: { branchId: f.branch.id, categoryId: definition.categoryId } },
     })
   ).toMatchObject({ activeVersionId: null, version: 2 });
+});
+
+test("a signed-in customer adds a car, books a real offer and cancels it", async ({
+  page,
+  baseURL,
+}) => {
+  const target = f.offers[11];
+  // The branch is open all day here, so the journey does not depend on when CI runs.
+  await f.db.providerBranch.update({
+    where: { id: f.branch.id },
+    data: {
+      operatingHours: Array.from({ length: 7 }, (_, dayOfWeek) => ({
+        dayOfWeek,
+        openTime: "00:00",
+        closeTime: "23:59",
+        isClosed: false,
+      })),
+    },
+  });
+  // Sign-in by text message has its own suites; this starts from a verified customer's session.
+  const customer = await f.db.user.create({
+    data: {
+      name: "Synthetic booking customer",
+      email: `booking-customer-${f.uid}@test.eg`,
+      phoneNumber: `+2010${crypto.randomInt(10_000_000, 100_000_000)}`,
+      phoneNumberVerified: true,
+      customerProfile: { create: {} },
+    },
+  });
+  const token = `booking-${crypto.randomUUID()}`;
+  await f.db.session.create({
+    data: {
+      userId: customer.id,
+      token,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      lastActivityAt: new Date(),
+    },
+  });
+  const signature = crypto
+    .createHmac("sha256", process.env.BETTER_AUTH_SECRET!)
+    .update(token)
+    .digest("base64");
+
+  await page.goto(offerPath(target.offerId));
+  await page.getByTestId("discovery-book").click();
+  await expect(page.getByTestId("account-signedOut")).toBeVisible();
+
+  await page.context().addCookies([
+    {
+      name: "better-auth.session_token",
+      value: encodeURIComponent(`${token}.${signature}`),
+      url: baseURL!,
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  await page.reload();
+  await page.getByTestId("car-make").selectOption(f.make.id);
+  await page.getByTestId("car-model").selectOption(f.model.id);
+  await page.getByTestId("car-year").selectOption("2022");
+  await page.getByTestId("car-save").click();
+  await expect(page.getByTestId("booking-fit")).toHaveAttribute("data-status", "MATCH");
+
+  await page.getByTestId("booking-day").selectOption({ index: 1 });
+  await page.getByTestId("booking-time").selectOption({ index: 1 });
+  const startAt = await page.getByTestId("booking-time").inputValue();
+  await page.screenshot({
+    path: test.info().outputPath("customer-discovery-booking-form.png"),
+    fullPage: true,
+  });
+  await page.getByTestId("booking-submit").click();
+  await expect(page.getByTestId("booking-confirmed")).toBeVisible();
+
+  const booked = await f.db.reservation.findFirstOrThrow({
+    where: { customerUserId: customer.id },
+  });
+  expect(booked).toMatchObject({ offerId: target.offerId, status: "CONFIRMED" });
+  expect(booked.scheduledStartAt.toISOString()).toBe(startAt);
+
+  await page.getByTestId("booking-confirmed").getByRole("link").click();
+  await expect(page.getByTestId("reservation-card")).toHaveAttribute("data-status", "CONFIRMED");
+  await page.getByTestId("cancel-booking").click();
+  await page.getByTestId("cancel-confirm").click();
+  await expect(page.getByTestId("reservation-cancelled")).toBeVisible();
+
+  await page.getByRole("link", { name: "My cars", exact: true }).click();
+  await page.getByTestId("car-remove").click();
+  await page.getByTestId("car-remove-confirm").click();
+  await expect(page.getByTestId("cars-empty")).toBeVisible();
+  await page.getByTestId("sign-out").click();
+  await expect(page).toHaveURL(/\/customer\/offers$/);
+  expect((await page.request.get("/api/v1/garage?limit=1")).status()).toBe(401);
 });

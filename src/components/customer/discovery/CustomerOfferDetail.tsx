@@ -101,6 +101,15 @@ export default function CustomerOfferDetail({ offerId }: { offerId: string }) {
             </h1>
             <p>{ar ? current.offer.category.nameAr : current.offer.category.nameEn}</p>
             <DiscoveryPrices offer={current.offer} />
+            {current.offer.bookingRule !== "CONTACT_TO_BOOK" && (
+              <Link
+                href={`/customer/offers/${current.offer.offerId}/book`}
+                data-testid="discovery-book"
+                className="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-5 py-2 font-semibold text-white"
+              >
+                {t("customerAccount.bookTitle")}
+              </Link>
+            )}
           </section>
           <section className={`${panelClass} space-y-4`}>
             <h2 className="text-xl font-bold">{t("customerDiscovery.scope")}</h2>

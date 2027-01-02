@@ -6,8 +6,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const metadata: Metadata = {
   title: "Service offers | WaffarhaCars",
-  description:
-    "Read published car-care service terms and listed vehicle coverage. Reservations are not available.",
+  description: "Read published car-care service terms, check your car and book a time.",
   robots: { index: false, follow: false },
 };
 

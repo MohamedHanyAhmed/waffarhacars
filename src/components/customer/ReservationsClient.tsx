@@ -7,6 +7,8 @@ import { formatMinorUnits } from "@/lib/money";
 import { generateQrMatrix } from "@/lib/qr/qr-code";
 import { AlertCircle, Check, Clock, Copy, KeyRound, Loader2, MapPin } from "lucide-react";
 import { ReviewCard } from "@/components/customer/ReviewCard";
+import { useCommandId } from "@/components/customer/account/AccountContent";
+import { cancelBooking, isUncertain } from "@/lib/customer/account-client";
 
 type Branch = {
   id: string;
@@ -106,6 +108,7 @@ export function ReservationsClient() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<Record<string, Revealed>>({});
   const [copied, setCopied] = useState<string | null>(null);
+  const cancelCommand = useCommandId();
 
   const load = useCallback(async () => {
     try {
@@ -186,6 +189,28 @@ export function ReservationsClient() {
     }
   };
 
+  const cancel = async (reservation: Reservation) => {
+    setBusyId(reservation.id);
+    setError(null);
+    const commandId = cancelCommand.take(`${reservation.id}:${reservation.version}`);
+    try {
+      await cancelBooking(reservation.id, { commandId, expectedVersion: reservation.version });
+      cancelCommand.settle();
+      await load();
+    } catch (failure) {
+      if (isUncertain(failure)) {
+        setError(t("reservations.cancelUncertain"));
+      } else {
+        // The booking moved on, for example the workshop checked the car in. Show what it is now.
+        cancelCommand.settle();
+        setError(t("reservations.cancelRefused"));
+        await load();
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const copy = async (value: string, id: string) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -245,7 +270,7 @@ export function ReservationsClient() {
         >
           <p className="text-sm text-slate-600">{t("reservations.empty")}</p>
           <Link
-            href="/results"
+            href="/customer/offers"
             className="inline-block bg-brand-600 text-white rounded-xl px-5 py-2.5 text-sm font-bold"
           >
             {t("reservations.browseCta")}
@@ -264,6 +289,7 @@ export function ReservationsClient() {
             isAr={isAr}
             t={t}
             onReveal={reveal}
+            onCancel={cancel}
             onCopy={copy}
           />
         ))}
@@ -280,6 +306,7 @@ function ReservationCard({
   isAr,
   t,
   onReveal,
+  onCancel,
   onCopy,
 }: {
   reservation: Reservation;
@@ -289,9 +316,11 @@ function ReservationCard({
   isAr: boolean;
   t: (key: string) => string;
   onReveal: (reservation: Reservation, kind: "pass" | "code") => void;
+  onCancel: (reservation: Reservation) => void;
   onCopy: (value: string, id: string) => void;
 }) {
   const secondsLeft = useCountdown(revealed?.kind === "code" ? revealed.expiresAt : null);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const snapshot = reservation.snapshot;
   const start = new Date(reservation.scheduledStartAt);
 
@@ -309,6 +338,8 @@ function ReservationCard({
           <p className="text-xs text-slate-500 flex items-center gap-1">
             <Clock className="w-3 h-3" />
             {start.toLocaleString(isAr ? "ar-EG" : "en-EG", {
+              // The appointment is at a workshop in Cairo, wherever the phone thinks it is.
+              timeZone: "Africa/Cairo",
               dateStyle: "medium",
               timeStyle: "short",
             })}
@@ -355,7 +386,47 @@ function ReservationCard({
               screen. Saying so before the tap avoids a customer at the counter holding a
               pass the scanner has just stopped recognising. */}
           <p className="text-[11px] text-slate-500">{t("reservations.passRotationNote")}</p>
+          {confirmingCancel ? (
+            <div className="rounded-xl bg-slate-50 p-3 space-y-3">
+              <p className="text-sm text-slate-700">{t("reservations.cancelQuestion")}</p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onCancel(reservation)}
+                  className="min-h-11 rounded-xl border border-rose-300 px-4 text-sm font-bold text-rose-700 disabled:opacity-50"
+                  data-testid="cancel-confirm"
+                >
+                  {t("reservations.cancelConfirm")}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirmingCancel(false)}
+                  className="min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-bold disabled:opacity-50"
+                >
+                  {t("reservations.cancelKeep")}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmingCancel(true)}
+              className="min-h-11 text-sm font-semibold text-slate-600 underline disabled:opacity-50"
+              data-testid="cancel-booking"
+            >
+              {t("reservations.cancelCta")}
+            </button>
+          )}
         </>
+      ) : null}
+
+      {reservation.status === "CANCELLED" ? (
+        <p className="text-xs font-bold text-slate-600" data-testid="reservation-cancelled">
+          {t("reservations.cancelled")}
+        </p>
       ) : null}
 
       {reservation.status === "CHECKED_IN" ? (
@@ -385,7 +456,7 @@ function ReservationCard({
         </>
       ) : null}
 
-      {revealed?.kind === "pass" ? (
+      {revealed?.kind === "pass" && reservation.status === "CONFIRMED" ? (
         <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3">
           <QrBlock payload={revealed.payload} />
           <div className="text-center space-y-1">

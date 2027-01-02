@@ -28,11 +28,19 @@ export default function CustomerDiscoveryShell({ children }: { children: ReactNo
           >
             {locale === "ar" ? "English" : "العربية"}
           </button>
+          <div className="flex w-full flex-wrap gap-x-5 text-sm font-semibold">
+            <Link className="min-h-11 content-center" href="/customer/offers">
+              {t("customerAccount.navOffers")}
+            </Link>
+            <Link className="min-h-11 content-center" href="/customer/cars">
+              {t("customerAccount.carsTitle")}
+            </Link>
+            <Link className="min-h-11 content-center" href="/reservations">
+              {t("reservations.title")}
+            </Link>
+          </div>
         </nav>
       </header>
-      <div className="border-b border-amber-200 bg-amber-50 px-4 py-3 text-center text-sm text-amber-950">
-        {t("customerDiscovery.preview")}
-      </div>
       <main
         id="customer-content"
         className="mx-auto w-full max-w-5xl flex-1 space-y-6 p-4 sm:p-6"

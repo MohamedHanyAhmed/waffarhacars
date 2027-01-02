@@ -22,7 +22,9 @@ export default function AppSurface({
 }) {
   const pathname = usePathname();
   if (!pathname) return null;
-  if (pathname === "/customer" || pathname.startsWith("/customer/")) return children;
+  // These bring their own customer header and footer.
+  if (["/customer", "/reservations"].some((p) => pathname === p || pathname.startsWith(`${p}/`)))
+    return children;
   if (!showcaseEnabled) {
     return (
       <>

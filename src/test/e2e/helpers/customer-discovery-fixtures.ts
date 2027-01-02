@@ -182,7 +182,7 @@ export async function customerDiscoveryFixture() {
           bookingRule: "APPOINTMENT_REQUIRED",
           durationMinutes: 45,
           validFrom: new Date(now - 86_400_000),
-          validUntil: new Date(expired ? now - 1000 : now + 3_600_000 + offerIds.length * 1000),
+          validUntil: new Date(expired ? now - 1000 : now + 6 * 3_600_000 + offerIds.length * 1000),
           normalPriceMinor: 100000n,
           customerPriceMinor: 80000n,
           evidencePacketId: `PRIVATE_PRICE_${uid}`,

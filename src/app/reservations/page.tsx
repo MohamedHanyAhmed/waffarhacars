@@ -1,5 +1,6 @@
 import React from "react";
 import type { Metadata } from "next";
+import CustomerDiscoveryShell from "@/components/customer/discovery/CustomerDiscoveryShell";
 import { ReservationsClient } from "@/components/customer/ReservationsClient";
 
 export const metadata: Metadata = {
@@ -10,8 +11,8 @@ export const metadata: Metadata = {
 
 export default function ReservationsPage() {
   return (
-    <div className="py-6">
+    <CustomerDiscoveryShell>
       <ReservationsClient />
-    </div>
+    </CustomerDiscoveryShell>
   );
 }
