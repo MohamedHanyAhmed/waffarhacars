@@ -14,6 +14,7 @@ import {
 } from "@/lib/money";
 import { issuePassCredentials } from "./pass";
 import { issueCompletionCredential } from "./completion-pin";
+import { MINIMUM_BOOKING_LEAD_MINUTES } from "./booking-window";
 import { isWithinOpeningHours } from "./opening-hours";
 import { RESERVATION_REVISION, canTransitionNow } from "./transitions";
 
@@ -79,12 +80,6 @@ export type IssuePassInput = z.infer<typeof IssuePassSchema>;
 
 export const RevealCompletionCodeSchema = z.object({ commandId: uuid }).strict();
 export type RevealCompletionCodeInput = z.infer<typeof RevealCompletionCodeSchema>;
-
-/**
- * How long before the appointment a booking must be made. Blocks a reservation created
- * for a moment that has effectively already arrived, which the branch cannot honour.
- */
-export const MINIMUM_BOOKING_LEAD_MINUTES = 30;
 
 export function fingerprintOf(actorUserId: string, action: string, payload: unknown): string {
   return crypto

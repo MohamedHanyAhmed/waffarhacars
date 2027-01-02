@@ -208,6 +208,45 @@ test.describe("Customer reservations UI contract", () => {
     await page.goto("/reservations");
 
     await expect(page.locator('[data-testid="reservations-empty"]')).toBeVisible();
-    await expect(page.getByRole("link", { name: /browse offers/i })).toBeVisible();
+    // The real offers, not the demo's /results, which production answers with a 404.
+    await expect(page.getByRole("link", { name: /browse offers/i })).toHaveAttribute(
+      "href",
+      "/customer/offers"
+    );
+  });
+
+  test("cancels a booking only after asking, using the version on screen", async ({ page }) => {
+    let status = "CONFIRMED";
+    await page.route("**/api/v1/reservations", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ data: [reservation({ status, version: 1 })] }),
+      })
+    );
+    await page.route(`**/api/v1/reservations/${RESERVATION}/cancel`, (route) => {
+      expect(route.request().postDataJSON()).toMatchObject({ expectedVersion: 1 });
+      status = "CANCELLED";
+      return route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          command: { commandId: "c", outcome: "APPLIED", httpStatus: 200 },
+          reservationId: RESERVATION,
+          pass: null,
+        }),
+      });
+    });
+    await page.goto("/reservations");
+    await page.getByTestId("cancel-booking").click();
+    expect(status).toBe("CONFIRMED");
+    await page.getByTestId("cancel-confirm").click();
+    await expect(page.getByTestId("reservation-cancelled")).toBeVisible();
+    await expect(page.getByTestId("show-pass")).toHaveCount(0);
+  });
+
+  test("does not offer to cancel once the car is at the workshop", async ({ page }) => {
+    await mockList(page);
+    await page.goto("/reservations");
+    await expect(page.getByTestId("show-code")).toBeVisible();
+    await expect(page.getByTestId("cancel-booking")).toHaveCount(0);
   });
 });
