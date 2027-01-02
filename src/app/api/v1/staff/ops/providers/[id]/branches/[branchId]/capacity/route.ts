@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { assertStaffPermission, AuthorizationError } from "@/lib/dal";
+import { assertStaffPermission, assertTrustedOrigin, AuthorizationError } from "@/lib/dal";
 import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { SetBranchCapacitySchema } from "@/lib/provider/validation";
 import { setBranchCapacity, ProviderError } from "@/lib/provider/service";
@@ -12,6 +12,7 @@ export async function POST(
 ): Promise<Response> {
   try {
     const actor = await assertStaffPermission(req.headers, "branch:set_capacity");
+    assertTrustedOrigin(req);
     const { id, branchId } = await params;
     const json = await req.json().catch(() => null);
     const parsed = SetBranchCapacitySchema.safeParse(json);

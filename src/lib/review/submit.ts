@@ -26,6 +26,7 @@ const REFUSAL_STATUS: Record<ReviewRefusal | "ALREADY_REVIEWED", 403 | 409> = {
   // A stranger is told the same thing whether or not the visit exists, so an id cannot be
   // probed for the existence of someone else's booking.
   NOT_YOUR_RESERVATION: 403,
+  WORKS_AT_PROVIDER: 403,
   RESERVATION_NOT_REVIEWABLE: 409,
   REVIEW_WINDOW_CLOSED: 409,
   ALREADY_REVIEWED: 409,
@@ -33,6 +34,7 @@ const REFUSAL_STATUS: Record<ReviewRefusal | "ALREADY_REVIEWED", 403 | 409> = {
 
 const REFUSAL_MESSAGE: Record<ReviewRefusal | "ALREADY_REVIEWED", string> = {
   NOT_YOUR_RESERVATION: "This booking is not yours to review.",
+  WORKS_AT_PROVIDER: "People who work at a center cannot review it.",
   RESERVATION_NOT_REVIEWABLE: "Only a completed visit can be reviewed.",
   REVIEW_WINDOW_CLOSED: "The window for reviewing this visit has closed.",
   ALREADY_REVIEWED: "You have already reviewed this visit.",
@@ -50,6 +52,22 @@ export function reviewResponse(result: SubmitReviewResult): Response {
     { error: result.reason, message: REFUSAL_MESSAGE[result.reason] },
     { status: REFUSAL_STATUS[result.reason], headers: { "Cache-Control": "no-store" } }
   );
+}
+
+/**
+ * Whether this person has a staff account at the workshop. Suspended accounts count: leaving
+ * does not turn someone into an ordinary customer, and suspending one must not unlock a review.
+ */
+async function worksAtProvider(
+  db: Pick<ReturnType<typeof getPrisma>, "providerStaffMembership">,
+  userId: string,
+  providerOrganizationId: string
+): Promise<boolean> {
+  const membership = await db.providerStaffMembership.findFirst({
+    where: { userId, providerOrganizationId },
+    select: { id: true },
+  });
+  return membership !== null;
 }
 
 /**
@@ -95,6 +113,11 @@ export async function submitReview(
           status: reservation.status,
           customerUserId: reservation.customerUserId,
           completedAt: reservation.completionRecord?.completedAt ?? null,
+          worksAtProvider: await worksAtProvider(
+            tx,
+            actor.userId,
+            reservation.providerOrganizationId
+          ),
         },
         actor.userId,
         now
@@ -163,6 +186,7 @@ export async function readOwnReview(actor: { userId: string }, reservationId: st
     where: { id: reservationId },
     select: {
       customerUserId: true,
+      providerOrganizationId: true,
       status: true,
       completionRecord: { select: { completedAt: true } },
       verifiedReview: {
@@ -183,7 +207,16 @@ export async function readOwnReview(actor: { userId: string }, reservationId: st
 
   const completedAt = reservation.completionRecord?.completedAt ?? null;
   const refusal = reviewRefusal(
-    { status: reservation.status, customerUserId: reservation.customerUserId, completedAt },
+    {
+      status: reservation.status,
+      customerUserId: reservation.customerUserId,
+      completedAt,
+      worksAtProvider: await worksAtProvider(
+        prisma,
+        actor.userId,
+        reservation.providerOrganizationId
+      ),
+    },
     actor.userId,
     new Date()
   );

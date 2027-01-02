@@ -8,12 +8,14 @@ import { resetServerEnvCache } from "@/lib/env";
 import { TestSmsAdapter } from "@/lib/sms/test-adapter";
 import { setSmsAdapterForTesting } from "@/lib/sms/factory";
 import {
+  MAX_DAILY_CODES_PER_IP_AND_PHONE,
+  ipSmsBudgetKey,
   requestOtpChallenge,
   verifyAndConsumeOtpChallenge,
   computePhoneLookupHash,
   generatePlaceholderEmail,
 } from "@/lib/otp/challenge-service";
-import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { checkRateLimit, getClientIp, hashIpAddress } from "@/lib/rate-limit";
 import { POST as requestHandler } from "@/app/api/v1/auth/phone/request/route";
 import { POST as verifyHandler } from "@/app/api/v1/auth/phone/verify/route";
 import { GET as sessionHandler } from "@/app/api/v1/auth/session/route";
@@ -2002,5 +2004,59 @@ describe("Real PostgreSQL 17 Egyptian Customer Mobile OTP & Concurrency Integrat
       const json = await res.json();
       expect(json.type).toBe("https://waffarhacars.com/errors/not-found");
     }
+  });
+
+  it("stops one address sending codes to many numbers without blocking other addresses", async () => {
+    process.env.OTP_SMS_DAILY_CAP_PER_IP = "2";
+    resetServerEnvCache();
+    const hashedIp = `test-${crypto.randomUUID()}`;
+    const ask = (phone: string, from: string) =>
+      requestOtpChallenge(phone, undefined, { hashedIp: from });
+
+    expect((await ask(generateRandomEgyptianPhone(), hashedIp)).success).toBe(true);
+    expect((await ask(generateRandomEgyptianPhone(), hashedIp)).success).toBe(true);
+
+    const third = generateRandomEgyptianPhone();
+    expect(await ask(third, hashedIp)).toMatchObject({
+      success: false,
+      error: "IP_DAILY_CAP_REACHED",
+    });
+    // Refused before anything was sent, and the number itself is still free to sign in.
+    expect(testSmsAdapter.getLastOtp(third)).toBeFalsy();
+    expect((await ask(third, `test-${crypto.randomUUID()}`)).success).toBe(true);
+  });
+
+  it("leaves the owner of a number some codes after one address has used its share", async () => {
+    process.env.TRUSTED_PROXY_HOPS = "1";
+    resetServerEnvCache();
+    const phone = generateRandomEgyptianPhone();
+    const lookup = computePhoneLookupHash(phone, TEST_LOOKUP_KEY);
+    const address = () => `2001:db8:${crypto.randomInt(1, 65535).toString(16)}:1::1`;
+    const stranger = address();
+    const ask = (from: string) =>
+      requestHandler(
+        new NextRequest("http://localhost:3000/api/v1/auth/phone/request", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: "http://localhost:3000",
+            "x-forwarded-for": from,
+          },
+          body: JSON.stringify({ phone }),
+        })
+      );
+
+    for (let sent = 0; sent < MAX_DAILY_CODES_PER_IP_AND_PHONE; sent++) {
+      await checkRateLimit(
+        ipSmsBudgetKey(hashIpAddress(stranger), lookup),
+        MAX_DAILY_CODES_PER_IP_AND_PHONE,
+        86_400
+      );
+    }
+
+    const refused = await ask(stranger);
+    expect(refused.status).toBe(429);
+    expect((await refused.json()).detail).toContain("from this connection");
+    expect((await ask(address())).status).toBe(200);
   });
 });

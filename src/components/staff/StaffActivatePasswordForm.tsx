@@ -44,7 +44,11 @@ export function StaffActivatePasswordForm() {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setError(data.error || "Failed to update password");
+        if (res.status === 429) {
+          setError(t("staff.rateLimitError"));
+        } else {
+          setError(data.error || "Failed to update password");
+        }
         setIsLoading(false);
         return;
       }

@@ -14,6 +14,12 @@ import { isWithinOpeningHours } from "./opening-hours";
  */
 export const MINIMUM_BOOKING_LEAD_MINUTES = 30;
 
+/**
+ * How many visits one customer may have ahead of them. Booking is free, so without a limit one
+ * account could hold a small branch's whole calendar and never arrive.
+ */
+export const MAX_UPCOMING_BOOKINGS = 5;
+
 /** How far ahead the screen offers times. The server's only later limit is the offer's validity. */
 export const BOOKING_HORIZON_DAYS = 14;
 

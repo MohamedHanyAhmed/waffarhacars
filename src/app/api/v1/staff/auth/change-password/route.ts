@@ -1,7 +1,9 @@
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { getAuth } from "@/lib/auth";
+import { assertTrustedOrigin, AuthorizationError } from "@/lib/dal";
 import { getPrisma } from "@/lib/db";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { resolveStaffSession } from "@/lib/staff/staff-session";
 
 const ChangePasswordSchema = z.object({
@@ -9,7 +11,17 @@ const ChangePasswordSchema = z.object({
   newPassword: z.string().min(12).max(128),
 });
 
+/** Wrong guesses at the current password are what this bounds; an honest change needs one. */
+const CHANGE_PASSWORD_LIMIT = { limit: 5, windowSeconds: 900 };
+
 export async function POST(req: NextRequest): Promise<Response> {
+  try {
+    assertTrustedOrigin(req);
+  } catch (error) {
+    if (error instanceof AuthorizationError) return error.toResponse();
+    throw error;
+  }
+
   let bodyJson: unknown;
   try {
     bodyJson = await req.json();
@@ -61,6 +73,36 @@ export async function POST(req: NextRequest): Promise<Response> {
     return Response.json(
       { error: "ACCOUNT_SUSPENDED", message: "Account is suspended." },
       { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
+  // Counted per person, not per session, so signing in again does not buy more guesses.
+  let attempts;
+  try {
+    attempts = await checkRateLimit(
+      `rl:staff:change-password:${staffSession.membership.id}`,
+      CHANGE_PASSWORD_LIMIT.limit,
+      CHANGE_PASSWORD_LIMIT.windowSeconds
+    );
+  } catch {
+    return Response.json(
+      {
+        error: "SERVICE_UNAVAILABLE",
+        message: "Authentication service temporarily unavailable",
+      },
+      { status: 503, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  if (!attempts.allowed) {
+    return Response.json(
+      { error: "RATE_LIMITED", message: "Too many attempts. Please try again later." },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(attempts.retryAfterSeconds),
+        },
+      }
     );
   }
 

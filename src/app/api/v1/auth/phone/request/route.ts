@@ -177,7 +177,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   // 7. Request and synchronously dispatch Challenge
-  const challengeResult = await requestOtpChallenge(canonicalE164);
+  const challengeResult = await requestOtpChallenge(canonicalE164, undefined, { hashedIp });
   if (!challengeResult.success) {
     if (challengeResult.error === "COOLDOWN_ACTIVE") {
       return Response.json(
@@ -248,6 +248,25 @@ export async function POST(req: NextRequest): Promise<Response> {
           title: "Too Many Requests",
           status: 429,
           detail: "This number has reached today's verification limit. Please try again tomorrow.",
+        },
+        {
+          status: 429,
+          headers: {
+            "Content-Type": "application/problem+json",
+            "Cache-Control": "no-store",
+            "Retry-After": String(challengeResult.retryAfterSeconds),
+          },
+        }
+      );
+    }
+
+    if (challengeResult.error === "IP_DAILY_CAP_REACHED") {
+      return Response.json(
+        {
+          type: "https://waffarhacars.com/errors/rate-limit-exceeded",
+          title: "Too Many Requests",
+          status: 429,
+          detail: "Too many verification requests from this connection. Please try again tomorrow.",
         },
         {
           status: 429,

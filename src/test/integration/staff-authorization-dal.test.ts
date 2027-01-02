@@ -202,6 +202,7 @@ describe("Central Authorization DAL & Security Audit PostgreSQL Integration Suit
       method: "POST",
       headers: {
         "content-type": "application/json",
+        origin: "http://localhost:3000",
         cookie: initialCookie,
       },
       body: JSON.stringify({

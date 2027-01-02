@@ -139,6 +139,7 @@
       "BRANCH_UNAVAILABLE": "This center is not taking bookings at the moment.",
       "DUPLICATE_RESERVATION": "You already have a booking for this offer with this car.",
       "VEHICLE_ALREADY_BOOKED": "This car has another booking at that time. Choose a different time.",
+      "TOO_MANY_UPCOMING_BOOKINGS": "You already have 5 upcoming bookings, which is the most allowed. Cancel one or wait until a visit is done.",
       "CAPACITY_EXHAUSTED": "That time is full. Choose a different time.",
       "BOOKING_NOT_SUPPORTED": "This center arranges visits by phone only, so it cannot be booked here.",
       "SCHEDULE_OUT_OF_RANGE": "That time is too soon or after the offer ends. Choose a later or different time.",
@@ -1347,6 +1348,7 @@
       "failed": "Your review could not be submitted. Please try again.",
       "daysLeft": "{days} days left to review this visit",
       "windowClosed": "The window for reviewing this visit has closed.",
+      "worksThere": "You work at this center, or used to, so you cannot review it.",
       "notYet": "You can review this visit once it is complete.",
       "hiddenNotice": "This review is not shown publicly. Contact support if you believe this is a mistake."
     },

@@ -320,6 +320,7 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
       method: "POST",
       headers: {
         "content-type": "application/json",
+        origin: "http://localhost:3000",
         cookie: sessionCookie!,
       },
       body: JSON.stringify({
@@ -405,7 +406,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const changeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sessionCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sessionCookie,
+        },
         body: JSON.stringify({ currentPassword: temporaryPassword, newPassword }),
       })
     );
@@ -489,7 +494,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const changeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sessionCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sessionCookie,
+        },
         body: JSON.stringify({ currentPassword: temporaryPassword, newPassword }),
       })
     );
@@ -587,7 +596,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const changeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sessionCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sessionCookie,
+        },
         body: JSON.stringify({ currentPassword: temporaryPassword, newPassword }),
       })
     );
@@ -770,7 +783,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const changeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sessionCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sessionCookie,
+        },
         body: JSON.stringify({
           currentPassword: "WrongCurrentPassword123!",
           newPassword: "NewSecurePassword123!",
@@ -863,7 +880,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const changeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sessionCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sessionCookie,
+        },
         body: JSON.stringify({
           currentPassword: temporaryPassword,
           newPassword: "PermanentSecurePassword123!",
@@ -955,7 +976,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const changeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sessionCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sessionCookie,
+        },
         body: JSON.stringify({
           currentPassword: temporaryPassword,
           newPassword: "PermanentSecurePassword123!",
@@ -1437,7 +1462,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const failedChangeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: initialCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: initialCookie,
+        },
         body: JSON.stringify({
           currentPassword: temporaryPassword,
           newPassword: permanentPassword,
@@ -1483,7 +1512,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const retryChangeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: rotatedCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: rotatedCookie,
+        },
         body: JSON.stringify({
           currentPassword: permanentPassword,
           newPassword: secondPassword,
@@ -1590,7 +1623,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const changeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sessionCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sessionCookie,
+        },
         body: JSON.stringify({
           currentPassword: temporaryPassword,
           newPassword: "PermanentPassword123!",
@@ -1626,7 +1663,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const changeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sessionCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sessionCookie,
+        },
         body: JSON.stringify({
           currentPassword: temporaryPassword,
           newPassword: permanentPassword,
@@ -1689,7 +1730,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const changeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sessionCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sessionCookie,
+        },
         body: JSON.stringify({
           currentPassword: temporaryPassword,
           newPassword: permanentPassword,
@@ -1749,7 +1794,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const changeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sessionCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sessionCookie,
+        },
         body: JSON.stringify({
           currentPassword: temporaryPassword,
           newPassword: permanentPassword,
@@ -1810,7 +1859,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const changeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sessionCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sessionCookie,
+        },
         body: JSON.stringify({
           currentPassword: temporaryPassword,
           newPassword: permanentPassword,
@@ -1946,7 +1999,11 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     const changeRes = await changePasswordHandler(
       new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: sessionCookie },
+        headers: {
+          "content-type": "application/json",
+          origin: "http://localhost:3000",
+          cookie: sessionCookie,
+        },
         body: JSON.stringify({
           currentPassword: temporaryPassword,
           newPassword: "PermanentPassword123!",
@@ -2049,6 +2106,7 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
       method: "POST",
       headers: {
         "content-type": "application/json",
+        origin: "http://localhost:3000",
         cookie: initialSessionCookie,
       },
       body: JSON.stringify({
@@ -2112,5 +2170,53 @@ describe("Real PostgreSQL 17 Internal Staff Auth & Mandatory TOTP Integration Su
     expect(rawBody.user).toBeUndefined();
     expect(rawBody.membership).toBeUndefined();
     expect(rawBody.authenticated).toBeUndefined();
+  });
+
+  it("limits guesses at the current password and refuses a request from another site", async () => {
+    if (!isDbReachable) {
+      throw new Error("PostgreSQL integration service is unavailable. Run 'npm run db:test:up'.");
+    }
+
+    const { email, temporaryPassword, employeeNumber, fullName } = generateTestStaff();
+    await provisionStaffMember({
+      email,
+      password: temporaryPassword,
+      fullName,
+      employeeNumber,
+      department: "ADMIN",
+      isBootstrap: true,
+    });
+    const signInRes = await postAuthJson("/api/auth/sign-in/email", {
+      email,
+      password: temporaryPassword,
+    });
+    const cookie = extractCookieHeader(signInRes);
+    const change = (currentPassword: string, origin = "http://localhost:3000") =>
+      changePasswordHandler(
+        new NextRequest("http://localhost:3000/api/v1/staff/auth/change-password", {
+          method: "POST",
+          headers: { "content-type": "application/json", origin, cookie },
+          body: JSON.stringify({ currentPassword, newPassword: "PermanentSecurePassword123!" }),
+        })
+      );
+
+    const foreign = await change(temporaryPassword, "https://evil.example");
+    expect(foreign.status).toBe(403);
+    expect((await foreign.json()).error).toBe("ORIGIN_DENIED");
+
+    for (let guess = 1; guess <= 5; guess++) {
+      const wrong = await change(`WrongPassword${guess}!`);
+      expect((await wrong.json()).error).toBe("INVALID_CREDENTIALS");
+    }
+
+    // Once the limit is reached even the right password waits, or the last guess would tell.
+    const limited = await change(temporaryPassword);
+    expect(limited.status).toBe(429);
+    expect((await limited.json()).error).toBe("RATE_LIMITED");
+    expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+    const membership = await getPrisma().internalStaffMembership.findUniqueOrThrow({
+      where: { employeeNumber },
+    });
+    expect(membership.mustChangePassword).toBe(true);
   });
 });

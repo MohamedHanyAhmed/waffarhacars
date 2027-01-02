@@ -898,6 +898,8 @@ honestly rather than assumed.
     favour is still a visit that happened, and excluding it would silence exactly the customers
     with most to say. A unit test derives the list from `RESERVATION_FLOW` rather than restating
     it.
+  - **Nobody reviews a workshop they work at, or used to.** Staff can book as a customer and close
+    the visit themselves, so a completed visit alone does not prove an independent customer.
   - **Ownership is checked before anything else,** and a booking that does not exist is refused
     exactly as someone else's is, so an id cannot be probed for the existence of a stranger's
     booking.

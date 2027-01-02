@@ -146,7 +146,9 @@ export function ReviewCard({ reservationId }: { reservationId: string }) {
       <p className="text-xs text-slate-500" data-testid="review-unavailable" dir={dir}>
         {state.refusedBecause === "REVIEW_WINDOW_CLOSED"
           ? t("reservations.review.windowClosed")
-          : t("reservations.review.notYet")}
+          : state.refusedBecause === "WORKS_AT_PROVIDER"
+            ? t("reservations.review.worksThere")
+            : t("reservations.review.notYet")}
       </p>
     );
   }

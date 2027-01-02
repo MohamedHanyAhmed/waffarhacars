@@ -165,6 +165,37 @@ describe("Submitting a verified review", () => {
     expect(absent.body.error).toBe("NOT_YOUR_RESERVATION");
   });
 
+  it("refuses a review from someone who works at the workshop, even once suspended", async () => {
+    const db = getPrisma();
+    const visit = await completedVisit();
+    const membership = await db.providerStaffMembership.create({
+      data: {
+        userId: visit.f.customer.id,
+        providerOrganizationId: visit.f.providerId,
+        role: "BRANCH_ATTENDANT",
+        createdByUserId: visit.f.ops.id,
+      },
+    });
+
+    for (const status of ["ACTIVE", "SUSPENDED"] as const) {
+      await db.providerStaffMembership.update({ where: { id: membership.id }, data: { status } });
+      const attempt = await submit(visit.f.customer.session, visit.reservationId);
+      expect(attempt.response.status).toBe(403);
+      expect(attempt.body.error).toBe("WORKS_AT_PROVIDER");
+      const read = await readBack(visit.f.customer.session, visit.reservationId);
+      expect(read.body).toMatchObject({ canReview: false, refusedBecause: "WORKS_AT_PROVIDER" });
+    }
+
+    // Working at a different workshop is no reason to silence a real customer.
+    const elsewhere = await completedVisit();
+    await db.providerStaffMembership.update({
+      where: { id: membership.id },
+      data: { providerOrganizationId: elsewhere.f.providerId, status: "ACTIVE" },
+    });
+    const allowed = await submit(visit.f.customer.session, visit.reservationId);
+    expect(allowed.response.status).toBe(201);
+  });
+
   it("requires a session", async () => {
     const visit = await completedVisit();
     expect((await submit(undefined, visit.reservationId)).response.status).toBe(401);

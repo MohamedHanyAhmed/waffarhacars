@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { assertStaffPermission, AuthorizationError } from "@/lib/dal";
+import { assertStaffPermission, assertTrustedOrigin, AuthorizationError } from "@/lib/dal";
 import { resolveClientIpFromHeaders } from "@/lib/rate-limit";
 import { ResumeProviderSchema } from "@/lib/provider/validation";
 import { resumeProvider, ProviderError } from "@/lib/provider/service";
@@ -12,6 +12,7 @@ export async function POST(
 ): Promise<Response> {
   try {
     const actor = await assertStaffPermission(req.headers, "provider:resume");
+    assertTrustedOrigin(req);
     const { id } = await params;
     const json = await req.json().catch(() => null);
     const parsed = ResumeProviderSchema.safeParse(json);

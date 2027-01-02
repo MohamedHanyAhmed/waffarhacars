@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import crypto from "node:crypto";
 import { getPrisma } from "@/lib/db";
+import { MAX_UPCOMING_BOOKINGS } from "@/lib/reservation/booking-window";
 import { hashPassToken, parsePassPayload } from "@/lib/reservation/pass";
 import { POST as newRevisionRoute } from "@/app/api/v1/staff/offers/[offerId]/revisions/route";
 import { PATCH as updateDraftRoute } from "@/app/api/v1/staff/offers/[offerId]/revisions/[revisionId]/route";
@@ -463,6 +464,58 @@ describe("Customer reservations through real sessions, routes, and PostgreSQL", 
     // The next day the car is free.
     const later = await book(elsewhere, { ...there, scheduledStartAt: startAt(48) });
     expect(later.response.status).toBe(201);
+  });
+
+  it("caps how many visits one customer can have ahead of them", async () => {
+    const f = await fixture({ capacity: 20 });
+    const db = getPrisma();
+    const mine = await db.customerVehicle.findUniqueOrThrow({ where: { id: f.vehicleId } });
+    const cars = [f.vehicleId];
+    while (cars.length < MAX_UPCOMING_BOOKINGS + 2) {
+      const car = await db.customerVehicle.create({
+        data: {
+          ownerUserId: mine.ownerUserId,
+          customerProfileId: mine.customerProfileId,
+          makeId: mine.makeId,
+          modelId: mine.modelId,
+          modelYear: mine.modelYear,
+        },
+      });
+      cars.push(car.id);
+    }
+
+    const made: string[] = [];
+    for (const customerVehicleId of cars.slice(0, MAX_UPCOMING_BOOKINGS - 1)) {
+      const { response, body } = await book(f, { customerVehicleId });
+      expect(response.status).toBe(201);
+      made.push(body.reservationId);
+    }
+
+    // One place left and two requests at once: the limit must hold between them.
+    const [nextCar, otherCar, lastCar] = cars.slice(MAX_UPCOMING_BOOKINGS - 1);
+    const pair = await Promise.all([
+      book(f, { customerVehicleId: nextCar }),
+      book(f, { customerVehicleId: otherCar }),
+    ]);
+    expect(pair.map(({ response }) => response.status).sort()).toEqual([201, 409]);
+    expect(pair.find(({ response }) => response.status === 409)?.body.error).toBe(
+      "TOO_MANY_UPCOMING_BOOKINGS"
+    );
+
+    // Someone else is not affected, and a visit whose time has passed stops counting.
+    const other = await book(f, {
+      customerVehicleId: f.otherVehicleId,
+      session: f.otherCustomer.session,
+    });
+    expect(other.response.status).toBe(201);
+    await db.reservation.update({
+      where: { id: made[0] },
+      data: {
+        scheduledStartAt: new Date(Date.now() - 3 * 60 * 60_000),
+        scheduledEndAt: new Date(Date.now() - 60 * 60_000),
+      },
+    });
+    expect((await book(f, { customerVehicleId: lastCar })).response.status).toBe(201);
   });
 
   it("rotates the pass and retires the previous token", async () => {
