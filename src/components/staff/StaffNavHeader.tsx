@@ -19,6 +19,7 @@ import {
   Tag,
   ListChecks,
   FileSpreadsheet,
+  Scale,
 } from "lucide-react";
 import type { StaffAuthStatusResponse } from "@/lib/staff/status-contract";
 
@@ -208,6 +209,20 @@ export function StaffNavHeader() {
                 <span>{t("ops.noShow.title")}</span>
               </Link>
             )}
+
+            {isOps && (
+              <Link
+                href="/staff/ops/disputes"
+                className={`flex items-center gap-1.5 px-3 py-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 ${
+                  pathname === "/staff/ops/disputes"
+                    ? "bg-slate-800 text-white font-bold"
+                    : "hover:bg-slate-800/60 hover:text-white"
+                }`}
+              >
+                <Scale className="w-4 h-4 text-amber-400" />
+                <span>{t("ops.disputes.nav")}</span>
+              </Link>
+            )}
             {isFinance && (
               <Link
                 href="/staff/finance/settlements"
@@ -354,6 +369,26 @@ export function StaffNavHeader() {
               >
                 <Inbox className="w-4 h-4 text-amber-400" />
                 <span>{t("onboarding.nav.opsQueue")}</span>
+              </Link>
+            )}
+            {isOps && (
+              <Link
+                href="/staff/ops/no-shows"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 rounded-lg hover:bg-slate-800 hover:text-white flex items-center gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 text-amber-400" />
+                <span>{t("ops.noShow.title")}</span>
+              </Link>
+            )}
+            {isOps && (
+              <Link
+                href="/staff/ops/disputes"
+                onClick={() => setMobileMenuOpen(false)}
+                className="px-3 py-2 rounded-lg hover:bg-slate-800 hover:text-white flex items-center gap-2"
+              >
+                <Scale className="w-4 h-4 text-amber-400" />
+                <span>{t("ops.disputes.nav")}</span>
               </Link>
             )}
             {isFinance && (

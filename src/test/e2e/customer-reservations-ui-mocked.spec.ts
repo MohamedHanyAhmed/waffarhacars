@@ -249,4 +249,48 @@ test.describe("Customer reservations UI contract", () => {
     await expect(page.getByTestId("show-code")).toBeVisible();
     await expect(page.getByTestId("cancel-booking")).toHaveCount(0);
   });
+
+  test("reports a problem while the car is at the workshop, once", async ({ page }) => {
+    const reports: Array<Record<string, string>> = [];
+    let onFile = false;
+    await page.route("**/api/v1/reservations", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: [reservation({ disputeComplaints: onFile ? [{ id: RESERVATION }] : [] })],
+        }),
+      })
+    );
+    await page.route(`**/api/v1/reservations/${RESERVATION}/complaints`, (route) => {
+      reports.push(route.request().postDataJSON());
+      // The first answer is lost, so the customer has to try again.
+      if (reports.length === 1) return route.abort();
+      onFile = true;
+      return route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({ reservationId: RESERVATION, filed: true }),
+      });
+    });
+    await page.goto("/reservations");
+    await page.getByTestId("complaint-start").click();
+    await expect(page.getByTestId("complaint-submit")).toBeDisabled();
+    await page.getByTestId("complaint-category").selectOption("QUALITY");
+    await page.getByTestId("complaint-description").fill("The noise is still there.");
+    await page.getByTestId("complaint-submit").click();
+    await expect(page.getByTestId("complaint-problem")).toContainText(/not be sent twice/i);
+    await page.getByTestId("complaint-submit").click();
+    await expect(page.getByTestId("complaint-filed")).toBeVisible();
+    await expect(page.getByTestId("complaint-start")).toHaveCount(0);
+    expect(reports[1]).toEqual(reports[0]);
+    expect(reports[0]).toMatchObject({ reservationId: RESERVATION, category: "QUALITY" });
+  });
+
+  test("tells the customer when operations is reviewing the visit", async ({ page }) => {
+    await mockList(page, 200, { data: [reservation({ status: "DISPUTED", version: 3 })] });
+    await page.goto("/reservations");
+    await expect(page.getByTestId("reservation-dispute")).toContainText(/operations is reviewing/i);
+    await expect(page.getByTestId("show-code")).toHaveCount(0);
+    await expect(page.getByTestId("complaint-start")).toHaveCount(0);
+  });
 });

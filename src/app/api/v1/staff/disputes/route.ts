@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { AuthorizationError, assertStaffPermission } from "@/lib/dal";
 import { getServerEnv } from "@/lib/env";
 import { listDisputes } from "@/lib/dispute/resolve";
+import { serialize } from "@/lib/reservation/http";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       );
     }
     await assertStaffPermission(req.headers, "dispute:read");
-    return Response.json(await listDisputes(), {
+    return Response.json(serialize(await listDisputes()), {
       headers: { "Cache-Control": "no-store, private" },
     });
   } catch (error) {

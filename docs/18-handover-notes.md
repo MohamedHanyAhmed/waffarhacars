@@ -21,8 +21,9 @@ Use `.env`, not `.env.local`. Next.js reads both, but the Prisma CLI, `seed:dev`
 `staff:provision` read only `.env`.
 
 `seed:dev` prints the offer, the branch, and which car fits it. The whole flow works through the
-API: book, check in, complete, dispute, settle, review. Handling disputes has no screen yet.
-Customers sign up at `/auth/login`, then book from an offer. Without the seed the
+API: book, check in, complete, dispute, settle, review. Each step has a
+screen: customers sign up at `/auth/login` and book from an offer, and operations handles
+complaints at `/staff/ops/disputes`. Without the seed the
 database is empty and every feature built after the showcase looks broken, which is the single
 most misleading first hour this repository can give you.
 

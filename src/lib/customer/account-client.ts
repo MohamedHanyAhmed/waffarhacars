@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ComplaintCategory } from "@/lib/dispute/queue-contract";
 
 /**
  * Browser client for the signed-in customer's cars and bookings.
@@ -173,6 +174,18 @@ export async function cancelBooking(
     method: "POST",
     body: input,
   });
+}
+
+/** Reports a problem to operations. It decides nothing about the booking. */
+export async function fileComplaint(
+  reservationId: string,
+  input: { commandId: string; category: ComplaintCategory; description: string }
+): Promise<void> {
+  await call(
+    `/api/v1/reservations/${reservationId}/complaints`,
+    z.object({ filed: z.literal(true) }),
+    { method: "POST", body: { ...input, reservationId } }
+  );
 }
 
 export async function signOut(): Promise<void> {

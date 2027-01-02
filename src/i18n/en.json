@@ -559,6 +559,54 @@
       "confirmYes": "Yes, confirm no-show",
       "confirmedNotice": "Recorded as a no-show.",
       "dismissedNotice": "Report dismissed. The booking is unchanged and the customer's pass still works."
+    },
+    "disputes": {
+      "nav": "Complaints",
+      "title": "Complaints and disputes",
+      "pageSubtitle": "Customers and workshops report problems while the car is at the workshop. Operations reads both accounts and decides.",
+      "casesTitle": "Open cases",
+      "casesEmpty": "No case is waiting for a decision.",
+      "pendingTitle": "New complaints",
+      "pendingEmpty": "No complaint is waiting for review.",
+      "loadFailed": "The complaints could not be loaded. Refresh to try again.",
+      "forbiddenTitle": "You do not have access to complaints",
+      "forbiddenBody": "Only operations supervisors can read and decide them. This keeps the decision away from anyone with a stake in the outcome.",
+      "appointment": "Appointment:",
+      "bookingNumber": "Booking number:",
+      "fromCustomer": "Customer",
+      "fromWorkshop": "Workshop",
+      "visitOver": "The car is no longer at the workshop, so a case cannot be opened. You can only close this complaint.",
+      "openCta": "Open a case",
+      "openQuestion": "Open a case? The customer's pass and confirmation code stop working, and the workshop can no longer complete the visit itself. You will then decide the outcome.",
+      "openConfirm": "Yes, open a case",
+      "dismissCta": "Close without a case",
+      "dismissQuestion": "Close every complaint about this visit? The booking does not change, and the complaints stay on record. They cannot be reopened or filed again.",
+      "dismissConfirm": "Yes, close them",
+      "decisionTitle": "Decision",
+      "decisionWarning": "This is final and cannot be changed. The reason is kept on record.",
+      "noteLabel": "Reason for the decision (at least 10 characters)",
+      "decideCta": "Record decision",
+      "saving": "Saving…",
+      "openedNotice": "Case opened. It is now waiting for your decision.",
+      "dismissedNotice": "Complaints closed. The booking is unchanged.",
+      "decidedNotice": "Decision recorded.",
+      "actionFailed": "That could not be recorded. The list has been refreshed.",
+      "uncertain": "We could not confirm whether that was recorded. Check the refreshed list before trying again.",
+      "outcome": {
+        "RESOLVED_COMPLETED": "The service was delivered",
+        "RESOLVED_CANCELLED": "The service was not delivered"
+      },
+      "outcomeHelp": {
+        "RESOLVED_COMPLETED": "The visit is closed as completed and the workshop owes its commission.",
+        "RESOLVED_CANCELLED": "The visit is cancelled and no commission is charged. This does not refund the customer: any money paid went to the workshop directly."
+      },
+      "errors": {
+        "VERSION_CONFLICT": "This booking changed while you were reading. The list is now up to date.",
+        "RESERVATION_NOT_DISPUTABLE": "The car is no longer at the workshop, so a case cannot be opened.",
+        "DISPUTE_ALREADY_OPEN": "A case is already open for this visit.",
+        "DISPUTE_ALREADY_RESOLVED": "This case has already been decided.",
+        "NO_COMPLAINT_ON_FILE": "These complaints have already been dealt with."
+      }
     }
   },
   "drawer": {
@@ -1252,7 +1300,9 @@
       "UNAUTHENTICATED": "Your session has ended. Sign in again.",
       "RESERVATION_NOT_REPORTABLE": "This booking cannot be reported as a missed arrival.",
       "TOO_EARLY_TO_REPORT": "The appointment has not started yet.",
-      "ALREADY_REPORTED": "A missed arrival was already reported for this booking."
+      "ALREADY_REPORTED": "A missed arrival was already reported for this booking.",
+      "ALREADY_COMPLAINED": "You have already sent a report about this visit.",
+      "RESERVATION_NOT_COMPLAINABLE": "This visit is no longer in progress, so a report cannot be sent."
     },
     "amountInvalid": "Enter the amount as pounds and piastres, for example 960.00.",
     "reportNoArrival": "Customer did not arrive",
@@ -1360,6 +1410,31 @@
       },
       "carriedCredit": "Credit carried from earlier periods",
       "pendingCredit": "Credit still owed to this workshop"
+    }
+  },
+  "complaint": {
+    "startCta": "Report a problem",
+    "explainer": "Our operations team will read this and decide what happens. Sending it does not stop or cancel the visit.",
+    "categoryLabel": "What went wrong?",
+    "choose": "Choose…",
+    "descriptionLabel": "Describe what happened (at least 10 characters)",
+    "onceNote": "You can send one report per visit, and only before the visit is completed.",
+    "submit": "Send report",
+    "filed": "Your report was sent. Our operations team will review it.",
+    "uncertain": "We could not confirm that your report was sent. Try again; it will not be sent twice.",
+    "tooLate": "This visit is no longer in progress, so a report cannot be sent.",
+    "failed": "Your report could not be sent. Please try again later.",
+    "category": {
+      "SERVICE_NOT_PERFORMED": "Service not done",
+      "QUALITY": "Poor quality of work",
+      "OVERCHARGE": "Price disagreement",
+      "VEHICLE_DAMAGE": "Damage to the car",
+      "OTHER": "Something else"
+    },
+    "status": {
+      "DISPUTED": "Operations is reviewing a problem with this visit and will decide the outcome.",
+      "RESOLVED_COMPLETED": "Operations reviewed this visit and decided that the service was delivered.",
+      "RESOLVED_CANCELLED": "Operations reviewed this visit and decided that the service was not delivered."
     }
   }
 }

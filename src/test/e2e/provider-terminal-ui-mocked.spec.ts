@@ -290,4 +290,28 @@ test.describe("Workshop terminal UI contract", () => {
 
     await expect(page.locator('[data-testid="terminal-empty"]')).toBeVisible();
   });
+
+  test("lets the workshop report a problem with a car that is there", async ({ page }) => {
+    await mockWorklist(page);
+    let sent: Record<string, unknown> | null = null;
+    await page.route("**/api/v1/provider/complaints", (route) => {
+      sent = route.request().postDataJSON();
+      return route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({ reservationId: RESERVATION, filed: true }),
+      });
+    });
+    await page.goto("/provider/terminal");
+    await page.getByTestId("complaint-start").click();
+    await page.getByTestId("complaint-category").selectOption("OVERCHARGE");
+    await page.getByTestId("complaint-description").fill("The customer disputes the agreed price.");
+    await page.getByTestId("complaint-submit").click();
+    await expect(page.getByTestId("terminal-notice")).toContainText(/report was sent/i);
+    expect(sent).toMatchObject({
+      reservationId: RESERVATION,
+      category: "OVERCHARGE",
+      description: "The customer disputes the agreed price.",
+    });
+  });
 });

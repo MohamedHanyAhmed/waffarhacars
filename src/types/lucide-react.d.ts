@@ -16,6 +16,7 @@ declare module "lucide-react" {
   export const Sliders: Icon;
   export const ShieldCheck: Icon;
   export const ShieldAlert: Icon;
+  export const Scale: Icon;
   export const CheckCircle2: Icon;
   export const XCircle: Icon;
   export const AlertCircle: Icon;
