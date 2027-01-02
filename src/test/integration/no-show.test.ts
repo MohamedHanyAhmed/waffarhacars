@@ -124,6 +124,15 @@ describe("Missed arrivals through real sessions, routes, and PostgreSQL", () => 
     expect(await getPrisma().arrivalFailureReport.count({ where: { reservationId } })).toBe(1);
   });
 
+  it("refuses a report about a booking that does not exist", async () => {
+    const { staff } = await late();
+
+    const { response, body } = await report(staff.session, { reservationId: crypto.randomUUID() });
+
+    expect(response.status).toBe(409);
+    expect(body.error).toBe("RESERVATION_NOT_REPORTABLE");
+  });
+
   it("refuses a report from another provider's staff", async () => {
     const { reservationId } = await late();
     const other = await fixture();
@@ -300,6 +309,31 @@ describe("Missed arrivals through real sessions, routes, and PostgreSQL", () => 
 
     expect(response.status).toBe(409);
     expect(body.error).toBe("RESERVATION_NOT_CONFIRMED");
+  });
+
+  it("lets operations close a report once the customer has arrived", async () => {
+    // Otherwise the report could never be decided and would hold a place in the queue for ever.
+    const { f, reservationId, staff } = await late();
+    await report(staff.session, { reservationId });
+    await getPrisma().reservation.update({
+      where: { id: reservationId },
+      data: { status: "CHECKED_IN", version: 2 },
+    });
+    const inQueue = async () =>
+      (await queue(f.ops.session)).body.data.some(
+        (entry: { reservationId: string }) => entry.reservationId === reservationId
+      );
+    expect(await inQueue()).toBe(true);
+
+    const { response, body } = await resolve(f.ops.session, reservationId, {
+      outcome: "DISMISSED",
+      expectedVersion: 2,
+    });
+
+    expect(response.status).toBe(200);
+    expect(body.status).toBe("CHECKED_IN");
+    expect(body.version).toBe(2);
+    expect(await inQueue()).toBe(false);
   });
 
   it("shows operations the queue with the moment each becomes actionable", async () => {

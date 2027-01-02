@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import crypto from "node:crypto";
 import pg from "pg";
 import {
   customerDiscoveryFixture,
@@ -40,9 +41,18 @@ async function noDemoOrPrivateClaims(page: Page) {
     f.checker.email,
   ])
     expect(html).not.toContain(privateValue);
-  expect(await page.locator("body").innerText()).not.toMatch(
-    /\b(?:4\.9|reviews|slots left|in stock|open now)\b/i
-  );
+  const bodyText = await page.locator("body").innerText();
+  // Invented trust and scarcity. "reviews" was on this list until PR 6C, when there was no
+  // review data at all and so any such word was necessarily a claim the platform had not
+  // earned. Verified reviews are now real, gated on a completed visit, and asserted below --
+  // so the ban moves from the word to the thing it was guarding against: a rating figure.
+  expect(bodyText).not.toMatch(/\b(?:4\.9|slots left|in stock|open now)\b/i);
+  // Stricter than the old word ban and the point of it: this fixture's branch has no completed
+  // visits, so no average may appear anywhere -- not the literal 4.9, and not any other number
+  // dressed as a rating. Only the forms a rating is really rendered in; a bare "n/5" is left
+  // out on purpose, since a date or ratio could match it and a false alarm here would train the
+  // next person to reach for --update-snapshots instead of reading the failure.
+  expect(bodyText).not.toMatch(/\d(?:\.\d)?\s*(?:★|out of 5\b|stars?\b)/i);
   expect(await page.context().cookies()).toEqual([]);
 }
 async function unchangedReadState() {
@@ -113,6 +123,11 @@ test("anonymous English and Arabic mobile and desktop show actual published pric
     await expect(detail(page)).toContainText(
       variant.locale === "ar" ? f.branch.streetAddressAr : f.branch.streetAddressEn
     );
+    // The verified-review summary is computed live on this path, so a failure in it would
+    // 503 the whole offer page rather than merely blank one panel. A freshly seeded branch has
+    // no completed visits, so the honest answer is that there are none yet.
+    await expect(page.getByTestId("discovery-reviews")).toBeVisible();
+    await expect(page.getByTestId("reviews-none")).toBeVisible();
     await expect(detail(page)).toContainText("09:00");
     await expect(detail(page)).toContainText("18:00");
     await expect(coverage(page)).toContainText(
@@ -139,11 +154,10 @@ test("anonymous English and Arabic mobile and desktop show actual published pric
     await expect(
       page.getByText(variant.locale === "ar" ? /لم يتم التحقق/ : /not.*checked/i).first()
     ).toBeVisible();
-    await expect(
-      page
-        .getByText(variant.locale === "ar" ? /الحجز.*غير متاح/ : /reservations.*not available/i)
-        .first()
-    ).toBeVisible();
+    await expect(page.getByTestId("discovery-book")).toHaveAttribute(
+      "href",
+      `${offerPath(target.offerId)}/book`
+    );
     await noDemoOrPrivateClaims(page);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
@@ -592,4 +606,96 @@ test("explicit and focus refresh remove stale success after actual withdrawal, p
       where: { branchId_categoryId: { branchId: f.branch.id, categoryId: definition.categoryId } },
     })
   ).toMatchObject({ activeVersionId: null, version: 2 });
+});
+
+test("a signed-in customer adds a car, books a real offer and cancels it", async ({
+  page,
+  baseURL,
+}) => {
+  const target = f.offers[11];
+  // The branch is open all day here, so the journey does not depend on when CI runs.
+  await f.db.providerBranch.update({
+    where: { id: f.branch.id },
+    data: {
+      operatingHours: Array.from({ length: 7 }, (_, dayOfWeek) => ({
+        dayOfWeek,
+        openTime: "00:00",
+        closeTime: "23:59",
+        isClosed: false,
+      })),
+    },
+  });
+  // Sign-in by text message has its own suites; this starts from a verified customer's session.
+  const customer = await f.db.user.create({
+    data: {
+      name: "Synthetic booking customer",
+      email: `booking-customer-${f.uid}@test.eg`,
+      phoneNumber: `+2010${crypto.randomInt(10_000_000, 100_000_000)}`,
+      phoneNumberVerified: true,
+      customerProfile: { create: {} },
+    },
+  });
+  const token = `booking-${crypto.randomUUID()}`;
+  await f.db.session.create({
+    data: {
+      userId: customer.id,
+      token,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      lastActivityAt: new Date(),
+    },
+  });
+  const signature = crypto
+    .createHmac("sha256", process.env.BETTER_AUTH_SECRET!)
+    .update(token)
+    .digest("base64");
+
+  await page.goto(offerPath(target.offerId));
+  await page.getByTestId("discovery-book").click();
+  await expect(page.getByTestId("account-signedOut")).toBeVisible();
+
+  await page.context().addCookies([
+    {
+      name: "better-auth.session_token",
+      value: encodeURIComponent(`${token}.${signature}`),
+      url: baseURL!,
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  await page.reload();
+  await page.getByTestId("car-make").selectOption(f.make.id);
+  await page.getByTestId("car-model").selectOption(f.model.id);
+  await page.getByTestId("car-year").selectOption("2022");
+  await page.getByTestId("car-save").click();
+  await expect(page.getByTestId("booking-fit")).toHaveAttribute("data-status", "MATCH");
+
+  await page.getByTestId("booking-day").selectOption({ index: 1 });
+  await page.getByTestId("booking-time").selectOption({ index: 1 });
+  const startAt = await page.getByTestId("booking-time").inputValue();
+  await page.screenshot({
+    path: test.info().outputPath("customer-discovery-booking-form.png"),
+    fullPage: true,
+  });
+  await page.getByTestId("booking-submit").click();
+  await expect(page.getByTestId("booking-confirmed")).toBeVisible();
+
+  const booked = await f.db.reservation.findFirstOrThrow({
+    where: { customerUserId: customer.id },
+  });
+  expect(booked).toMatchObject({ offerId: target.offerId, status: "CONFIRMED" });
+  expect(booked.scheduledStartAt.toISOString()).toBe(startAt);
+
+  await page.getByTestId("booking-confirmed").getByRole("link").click();
+  await expect(page.getByTestId("reservation-card")).toHaveAttribute("data-status", "CONFIRMED");
+  await page.getByTestId("cancel-booking").click();
+  await page.getByTestId("cancel-confirm").click();
+  await expect(page.getByTestId("reservation-cancelled")).toBeVisible();
+
+  await page.getByRole("link", { name: "My cars", exact: true }).click();
+  await page.getByTestId("car-remove").click();
+  await page.getByTestId("car-remove-confirm").click();
+  await expect(page.getByTestId("cars-empty")).toBeVisible();
+  await page.getByTestId("sign-out").click();
+  await expect(page).toHaveURL(/\/customer\/offers$/);
+  expect((await page.request.get("/api/v1/garage?limit=1")).status()).toBe(401);
 });

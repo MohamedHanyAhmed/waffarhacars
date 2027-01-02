@@ -28,6 +28,10 @@ function getStaffAllowedEndpoints(state: StaffLifecycleState): string[] {
         "/api/auth/two-factor/verify-backup-code",
         "/api/auth/change-password",
       ];
+    case "MFA_VERIFICATION_REQUIRED":
+      // An enrolled employee on a session that never passed MFA, such as a phone OTP sign-in.
+      // It cannot be stepped up in place; they sign in again with password and code.
+      return [...commonEndpoints];
     case "SUSPENDED":
       return [...commonEndpoints];
     default:
@@ -201,6 +205,18 @@ export async function handleAuth(req: NextRequest): Promise<Response> {
           message: "Authentication service temporarily unavailable",
         },
         { status: 503, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    // Past its staff limits but still live to Better Auth, whose own lifetime is longer. Stop
+    // here, or it would skip the allowlist below by looking like an anonymous request.
+    if (
+      staffSession.rejectionReason === "SESSION_EXPIRED" &&
+      normalizedPath !== "/api/auth/sign-out"
+    ) {
+      return Response.json(
+        { error: "UNAUTHORIZED", message: "Session expired. Please sign in again." },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
       );
     }
 

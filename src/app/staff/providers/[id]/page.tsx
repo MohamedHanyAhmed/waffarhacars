@@ -29,6 +29,7 @@ import { BranchVettingModal } from "@/components/staff/BranchVettingModal";
 import { BranchRejectModal } from "@/components/staff/BranchRejectModal";
 import { ProviderRejectModal } from "@/components/staff/ProviderRejectModal";
 import { PauseResumeModal } from "@/components/staff/PauseResumeModal";
+import { BranchCapacityModal } from "@/components/staff/BranchCapacityModal";
 import { CheckAnswersSummary } from "@/components/staff/CheckAnswersSummary";
 import { ConflictResolver } from "@/components/staff/ConflictResolver";
 import type { StaffAuthStatusResponse } from "@/lib/staff/status-contract";
@@ -53,6 +54,7 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ id: s
   // Active Modals state
   const [vettingBranch, setVettingBranch] = useState<Branch | null>(null);
   const [rejectingBranch, setRejectingBranch] = useState<Branch | null>(null);
+  const [capacityBranch, setCapacityBranch] = useState<Branch | null>(null);
   const [rejectingProviderOpen, setRejectingProviderOpen] = useState(false);
   const [pauseResumeTarget, setPauseResumeTarget] = useState<{
     entityType: "provider" | "branch";
@@ -636,6 +638,38 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ id: s
     }
   };
 
+  const performSetCapacity = async (branch: Branch, concurrentCapacity: number) => {
+    if (!provider) return;
+    // Safe to repeat: the version is checked, and setting the same number twice is harmless.
+    // So an unanswered request is reported in the dialog rather than reconciled.
+    let res: Response;
+    try {
+      res = await fetch(
+        `/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/capacity`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ expectedVersion: branch.version, concurrentCapacity }),
+        }
+      );
+    } catch {
+      throw new Error(t("onboarding.feedback.networkError"));
+    }
+    if (!res.ok) {
+      if (res.status === 409) await fetchProvider();
+      throw new Error(
+        t(
+          res.status === 409
+            ? "onboarding.branch.capacityConflict"
+            : "onboarding.branch.capacityFailed"
+        )
+      );
+    }
+    setCapacityBranch(null);
+    setSuccessNotice(t("onboarding.branch.capacitySaved"));
+    await fetchProvider();
+  };
+
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-slate-500">
@@ -1083,6 +1117,17 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ id: s
                             </button>
                           )}
 
+                          {(branch.status === "ACTIVE" || branch.status === "PAUSED") && (
+                            <button
+                              type="button"
+                              onClick={() => setCapacityBranch(branch)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 transition-colors cursor-pointer"
+                            >
+                              <Edit2 className="w-3.5 h-3.5 text-slate-500" />
+                              <span>{t("onboarding.branch.capacityTitle")}</span>
+                            </button>
+                          )}
+
                           {branch.status === "PAUSED" && (
                             <button
                               type="button"
@@ -1136,6 +1181,14 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ id: s
                       {branch.operatingHours?.filter((h) => !h.isClosed).length || 0} days
                       active/week
                     </p>
+                    {branch.concurrentCapacity !== undefined && (
+                      <p
+                        className="text-slate-500 text-[11px] mt-1"
+                        data-testid={`branch-capacity-${branch.id}`}
+                      >
+                        {t("onboarding.branch.capacityLabel")}: {branch.concurrentCapacity}
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -1218,6 +1271,21 @@ export default function ProviderDetailPage({ params }: { params: Promise<{ id: s
           onClose={() => setRejectingProviderOpen(false)}
           onConfirm={async (data) => {
             await performRejectProvider(provider.version, data);
+          }}
+        />
+      )}
+
+      {/* Operations changes how many cars a live branch takes at once */}
+      {capacityBranch && (
+        <BranchCapacityModal
+          branchName={capacityBranch.nameEn}
+          currentCapacity={capacityBranch.concurrentCapacity}
+          onClose={() => setCapacityBranch(null)}
+          onConfirm={async (concurrentCapacity) => {
+            // The version on screen may have been refreshed since the dialog opened.
+            const current =
+              provider.branches.find((b) => b.id === capacityBranch.id) ?? capacityBranch;
+            await performSetCapacity(current, concurrentCapacity);
           }}
         />
       )}

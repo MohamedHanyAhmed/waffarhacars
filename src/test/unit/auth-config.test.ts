@@ -58,6 +58,11 @@ describe("Better Auth Server Configuration and Security Invariants", () => {
       input: false,
       required: false,
     });
+    expect(sessionFields?.mfaVerifiedAt).toMatchObject({
+      type: "date",
+      input: false,
+      required: false,
+    });
   });
 
   it("disables cookie cache on database sessions", () => {

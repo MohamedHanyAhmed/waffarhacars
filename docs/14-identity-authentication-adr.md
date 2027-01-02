@@ -569,6 +569,7 @@ graph LR
   - Provisioning replay and post-commit state reconciliation verification.
 - **Strict Scope Exclusions:**
   - Dynamic session timeouts (idle limits, absolute ceilings) and step-up reauthentication (`lastReauthenticatedAt`) are **strictly deferred to PR 2D-B**.
+  - _Update (2027-01-01):_ The section 2 absolute and idle limits are now enforced for internal staff (`src/lib/staff/session-policy.ts`) and workshop staff (`src/lib/provider/actor.ts`). Staff access also requires `session.mfaVerifiedAt`, proof that the exact session passed MFA. It is never inferred from enrollment or backfilled. Step-up reauthentication remains deferred.
   - Provider organizations, branches, offers, reservations, role-management UI, and public role-assignment endpoints are **strictly deferred to PR 3 and downstream domain slices**.
 
 ---

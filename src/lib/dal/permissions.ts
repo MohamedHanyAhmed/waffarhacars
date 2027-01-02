@@ -39,6 +39,7 @@ export const STAFF_PERMISSIONS = [
   "branch:reject",
   "branch:pause",
   "branch:resume",
+  "branch:set_capacity",
 
   // Controlled service catalogue
   "service_catalog:read",
@@ -74,10 +75,22 @@ export const STAFF_PERMISSIONS = [
   "reservation:read",
   "reservation:resolve",
 
-  // Finance & Settlement
+  // Disputes. Finance deliberately holds neither: the party that bills must not be the party
+  // that decides whether the bill is owed.
+  "dispute:read",
+  "dispute:resolve",
+
+  // Reviews. Only hiding, never editing: moderation conceals an abusive review, it does not
+  // rewrite what a customer said. Operations holds it, as it holds disputes; finance does not.
+  "review:moderate",
+
+  // Finance & Settlement. Finance holds no dispute:* and operations holds none of these: the
+  // party that decides whether a job was fulfilled must not be the party that bills it.
   "payout:view",
   "payout:export",
   "ledger:read",
+  "settlement:generate",
+  "settlement:record_payment",
 ] as const;
 
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
@@ -118,6 +131,7 @@ export const ROLE_PERMISSIONS_CATALOG: Record<StaffRole, ReadonlySet<StaffPermis
     "branch:reject",
     "branch:pause",
     "branch:resume",
+    "branch:set_capacity",
     "service_catalog:read",
     "service_catalog:manage",
     "vehicle_catalog:manage",
@@ -134,6 +148,9 @@ export const ROLE_PERMISSIONS_CATALOG: Record<StaffRole, ReadonlySet<StaffPermis
     "provider_staff:manage",
     "reservation:read",
     "reservation:resolve",
+    "dispute:read",
+    "dispute:resolve",
+    "review:moderate",
   ]),
   FINANCE_OFFICER: new Set<StaffPermission>([
     "staff:read",
@@ -141,6 +158,8 @@ export const ROLE_PERMISSIONS_CATALOG: Record<StaffRole, ReadonlySet<StaffPermis
     "payout:view",
     "payout:export",
     "ledger:read",
+    "settlement:generate",
+    "settlement:record_payment",
   ]),
   PLATFORM_ADMIN: new Set<StaffPermission>([
     "staff:read",

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import type { ReservationStatus } from "@/generated/prisma/client";
 import { getPrisma } from "@/lib/db";
+import { OperatingHoursSchema } from "@/lib/provider/validation";
 import { discoveryEnabled, eligibleRowsQuery } from "@/lib/publication/discovery";
 import {
   CURRENCY_EGP,
@@ -13,6 +14,8 @@ import {
 } from "@/lib/money";
 import { issuePassCredentials } from "./pass";
 import { issueCompletionCredential } from "./completion-pin";
+import { MINIMUM_BOOKING_LEAD_MINUTES } from "./booking-window";
+import { isWithinOpeningHours } from "./opening-hours";
 import { RESERVATION_REVISION, canTransitionNow } from "./transitions";
 
 /**
@@ -77,12 +80,6 @@ export type IssuePassInput = z.infer<typeof IssuePassSchema>;
 
 export const RevealCompletionCodeSchema = z.object({ commandId: uuid }).strict();
 export type RevealCompletionCodeInput = z.infer<typeof RevealCompletionCodeSchema>;
-
-/**
- * How long before the appointment a booking must be made. Blocks a reservation created
- * for a moment that has effectively already arrived, which the branch cannot honour.
- */
-export const MINIMUM_BOOKING_LEAD_MINUTES = 30;
 
 export function fingerprintOf(actorUserId: string, action: string, payload: unknown): string {
   return crypto
@@ -307,9 +304,16 @@ export async function createReservation(
         // the two cannot deadlock against each other.
         await tx.$queryRaw`SELECT id FROM provider_organizations WHERE id = ${offer.providerId}::uuid FOR UPDATE`;
         const [branch] = await tx.$queryRaw<
-          Array<{ id: string; status: string; concurrentCapacity: number; contactPhone: string }>
+          Array<{
+            id: string;
+            status: string;
+            concurrentCapacity: number;
+            contactPhone: string;
+            operatingHours: unknown;
+          }>
         >`
-          SELECT id, status, "concurrentCapacity", "contactPhone" FROM provider_branches
+          SELECT id, status, "concurrentCapacity", "contactPhone", "operatingHours"
+          FROM provider_branches
           WHERE id = ${offer.branchId}::uuid AND "providerOrganizationId" = ${offer.providerId}::uuid
           FOR UPDATE
         `;
@@ -333,6 +337,13 @@ export async function createReservation(
           scheduledStartAt >= offer.validUntil
         ) {
           reject("SCHEDULE_OUT_OF_RANGE", 422);
+        }
+
+        // Hours that cannot be read count as closed: promising a visit nobody can confirm the
+        // branch is open for is worse than refusing it.
+        const hours = OperatingHoursSchema.safeParse(branch?.operatingHours);
+        if (!hours.success || !isWithinOpeningHours(hours.data, scheduledStartAt, scheduledEndAt)) {
+          reject("OUTSIDE_OPENING_HOURS", 422);
         }
 
         // Verified fitment: the vehicle's make, model and year must sit inside both the
@@ -370,7 +381,21 @@ export async function createReservation(
         `;
         if (duplicate) {
           reject("DUPLICATE_RESERVATION", 409);
-        } else {
+        }
+
+        // One car cannot be at two workshops. The vehicle row locked above makes two bookings
+        // for the same car wait for each other, so both cannot find the time free.
+        const [clash] = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM reservations
+          WHERE "customerVehicleId" = ${input.customerVehicleId}::uuid
+            AND status IN ('CONFIRMED','CHECKED_IN')
+            AND tsrange("scheduledStartAt", "scheduledEndAt")
+                && tsrange(${scheduledStartAt}::timestamp, ${scheduledEndAt}::timestamp)
+          LIMIT 1
+        `;
+        if (clash) reject("VEHICLE_ALREADY_BOOKED", 409);
+
+        if (!errorCode) {
           await lockBranchCapacity(tx, offer.branchId);
           const [occupancy] = await tx.$queryRaw<Array<{ taken: bigint }>>`
             SELECT count(*)::bigint AS taken FROM reservations
@@ -545,7 +570,13 @@ export async function cancelReservation(
       if (input.expectedVersion !== current.version) {
         errorCode = "CONCURRENT_MODIFICATION";
         httpStatus = 409;
-      } else if (!canTransitionNow(current.status, "CANCELLED")) {
+      } else if (
+        // The lifecycle also allows CHECKED_IN -> CANCELLED, but only by agreement with the
+        // workshop (docs/13 section 5). Alone, a customer could use it to have the work done and
+        // leave no commission; after arrival they raise a complaint instead.
+        current.status !== "CONFIRMED" ||
+        !canTransitionNow(current.status, "CANCELLED")
+      ) {
         errorCode = "TRANSITION_NOT_ALLOWED";
         httpStatus = 409;
       }
@@ -817,6 +848,11 @@ const reservationSelect = {
   checkInPasses: {
     where: { status: "ACTIVE" as const },
     select: { id: true, status: true, validFrom: true, validUntil: true, issuedAt: true },
+  },
+  // Only the customer's own report. The workshop's account is for operations, not for them.
+  disputeComplaints: {
+    where: { raisedBy: "CUSTOMER" as const },
+    select: { id: true, status: true, filedAt: true },
   },
 } satisfies Prisma.ReservationSelect;
 

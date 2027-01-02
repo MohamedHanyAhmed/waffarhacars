@@ -3,6 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useI18n } from "@/context/I18nContext";
+import {
+  ComplaintFields,
+  EMPTY_COMPLAINT,
+  isComplaintReady,
+  type ComplaintDraft,
+} from "@/components/common/ComplaintFields";
 import { formatMinorUnits, parseMajorToMinor } from "@/lib/money";
 import { AlertCircle, CheckCircle2, KeyRound, Loader2, RefreshCw, Wrench } from "lucide-react";
 
@@ -29,7 +35,10 @@ type Worklist = {
   entries: Entry[];
 };
 
-type Panel = { reservationId: string; kind: "fallback" | "complete" | "noshow" } | null;
+type Panel = {
+  reservationId: string;
+  kind: "fallback" | "complete" | "noshow" | "complaint";
+} | null;
 
 export function TerminalClient() {
   const { t, locale, dir } = useI18n();
@@ -49,6 +58,7 @@ export function TerminalClient() {
   const [completionCode, setCompletionCode] = useState("");
   const [amountPaid, setAmountPaid] = useState("");
   const [noteText, setNoteText] = useState("");
+  const [complaint, setComplaint] = useState<ComplaintDraft>(EMPTY_COMPLAINT);
 
   /**
    * The API answers in English. A workshop in Cairo reads Arabic, so known outcomes are
@@ -106,6 +116,7 @@ export function TerminalClient() {
     setCompletionCode("");
     setAmountPaid("");
     setNoteText("");
+    setComplaint(EMPTY_COMPLAINT);
   };
 
   const send = async (url: string, body: Record<string, unknown>, okText: string) => {
@@ -327,6 +338,54 @@ export function TerminalClient() {
           >
             {t("terminal.completeCta")}
           </button>
+        ) : null}
+        {entry.status === "CHECKED_IN" && openPanel === null ? (
+          <button
+            type="button"
+            onClick={() => setPanel({ reservationId: entry.reservationId, kind: "complaint" })}
+            className="min-h-11 text-xs font-bold text-slate-700 underline"
+            data-testid="complaint-start"
+          >
+            {t("complaint.startCta")}
+          </button>
+        ) : null}
+
+        {openPanel === "complaint" ? (
+          <form
+            className="space-y-3 rounded-xl bg-slate-50 border border-slate-200 p-3"
+            data-testid="complaint-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send(
+                "/api/v1/provider/complaints",
+                {
+                  reservationId: entry.reservationId,
+                  category: complaint.category,
+                  description: complaint.description.trim(),
+                },
+                t("complaint.filed")
+              );
+            }}
+          >
+            <ComplaintFields draft={complaint} onChange={setComplaint} disabled={busy} />
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={busy || !isComplaintReady(complaint)}
+                className="flex-1 min-h-11 bg-slate-900 text-white rounded-xl text-sm font-bold disabled:opacity-50"
+                data-testid="complaint-submit"
+              >
+                {busy ? (
+                  <Loader2 className="w-4 h-4 animate-spin mx-auto" />
+                ) : (
+                  t("complaint.submit")
+                )}
+              </button>
+              <button type="button" onClick={closePanel} className="px-4 text-sm text-slate-600">
+                {t("terminal.cancel")}
+              </button>
+            </div>
+          </form>
         ) : null}
 
         {openPanel === "fallback" ? (

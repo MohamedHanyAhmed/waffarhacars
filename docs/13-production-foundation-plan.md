@@ -690,6 +690,260 @@ honestly rather than assumed.
   the booking alive, double resolution, a decision with no report, the queue's `eligibleAt`,
   the button disappearing once filed, and command replay; plus 2 terminal UI tests.
 
+#### PR 5F: Operations missed-arrival queue — **done**
+
+- **Business Outcome:** PR 5E shipped the operations endpoint without a screen, so the only
+  person who could finalise a no-show was someone able to issue an HTTP request by hand. The
+  separation of duties was real in the code and unusable in practice. This is the screen.
+- **Surfaces:** `/staff/ops/no-shows`, behind the existing ops navigation and the
+  `reservation:read` permission.
+- **Decisions of record:**
+  - **403 is not 401.** A signed-in colleague without `reservation:read` is told why, on the
+    page, rather than redirected to a login they are already past. The message says the
+    restriction is deliberate, because an access control that looks like a bug gets reported
+    as one.
+  - **The confirm action is gated on the server's own `eligibleNow`**, and when it is false the
+    screen shows when the grace period ends. A disabled button with no explanation reads as
+    broken; the deadline turns it into a wait.
+  - **Dismissal has no grace gate**, matching the transaction: clearing a mistaken report
+    should never make a customer wait out an hour that exists to protect them.
+  - **Confirming asks twice** and states both consequences — the booking ends, the pass is
+    revoked — before the second press, not after.
+  - **`expectedVersion` travels from the row the operator looked at**, so a decision made
+    against a stale list is refused rather than applied to a changed booking. On refusal the
+    list reloads, because showing the error alone would invite the same failed press.
+  - **A failed load never renders as an empty queue.** "Nobody missed an appointment" is the
+    most misleading thing this screen could say, so the two states are distinct.
+- **Test Strategy:** 9 UI tests across both viewports (18 runs), covering the listing, the
+  403 path, the grace gate, the confirmation copy, the version travelling with the decision,
+  dismissal, refusal-and-reload, the empty queue, and a failed load.
+
+#### PR 6A: Disputes and the compensating ledger — **done**
+
+- **Business Outcome:** A visit that goes wrong can now be formally contested. Either party
+  files an account of it; an operations supervisor opens the case and decides it; the financial
+  consequence of that decision is recorded without any receivable being deleted or altered.
+- **Schema Changes:** `dispute_complaints`, `dispute_cases`, `commission_adjustments`, plus the
+  permissions `dispute:read` and `dispute:resolve`. **No `ReservationStatus` migration** — the
+  enum has declared the dispute states since PR 1.
+- **API Contracts:** `POST /api/v1/reservations/:id/complaints`,
+  `POST /api/v1/provider/complaints`, `GET /api/v1/staff/disputes`,
+  `POST /api/v1/staff/reservations/:id/dispute`, `.../dispute/resolve`, and
+  `.../dispute/dismiss`, which closes pending complaints without a dispute.
+- **Neither party may open a dispute, and that is the feature.** Both the customer and the
+  workshop have money riding on the answer, so both may only _file_; operations opens and
+  decides. The same reasoning kept `no_show` out of the workshop's hands in PR 5E, and the same
+  test proves it here: the provider session is refused by both operations endpoints outright.
+- **Decisions of record:**
+  - **Both accounts are kept.** `dispute_complaints` is unique on
+    `(reservationId, raisedByUserId)`, not on `reservationId`: the customer and the workshop may
+    each file once. Folding them into one row would discard whichever arrived second — the
+    account most likely to contradict the first.
+  - **Operations cannot open a dispute nobody raised.** At least one `PENDING` complaint is
+    required, or the console would be a way to move a booking with no account of what went
+    wrong behind it.
+  - **`RESOLVED_COMPLETED` accrues commission through the same function as `COMPLETED`.** The
+    accrual writer was extracted to `src/lib/reservation/accrual.ts` first, because two places
+    computing one bill is how a platform charges two different numbers for one job. Its
+    completion record carries `amountPaidMinor = 0`: operations confirmed the service, nobody
+    reported a figure, and inventing one would put a number nobody stated into the money tables.
+  - **`RESOLVED_CANCELLED` charges nothing.** Nothing was owed, so nothing is reversed.
+  - **A reversal is appended, never applied.** Where an accrual does exist, it is left exactly
+    as it stands and a `REVERSAL` adjustment is written beside it. Amounts are stored positive
+    with `kind` carrying the direction: a signed column invites a `SUM` that nets credits
+    against debits and reports a plausible wrong number.
+  - **Both outcomes close out the live credentials.** The completion code becomes `SUPERSEDED`,
+    not `CONSUMED` — nobody entered it, and `CONSUMED` would put a mutual confirmation on record
+    that never happened.
+  - **`IMPLEMENTED_STATUSES` now covers every reachable state.** `DRAFT` and `EXPIRED` stay out
+    deliberately: no transaction writes either, because the slot-hold step was never built and a
+    reservation is born `CONFIRMED`.
+- **The spec contradicts itself here, and the contradiction is resolved above.** Section 5's
+  state machine allows `checked_in --> disputed` only, and `completed` is terminal — so a
+  dispute precedes any accrual. But the same section's Outcome B describes reversing a
+  receivable that, on that reading, cannot exist yet. The reversal path is built and tested
+  anyway, by creating the accrual by hand in a test, because the invariant has to hold on the
+  day the flow allows it and that is too late to find out.
+- **The gap left open, which is the owner's to close.** The complaint that happens most — the
+  customer drives away and the fault shows up next morning — has no path at all, because
+  `COMPLETED` is terminal. Allowing `COMPLETED --> DISPUTED` is one line in `RESERVATION_FLOW`
+  and would make the reversal path reachable, but it also means commission already billed can
+  be clawed back. That is a commercial promise to workshops, not a technical choice.
+- **Test Strategy:** 11 unit tests on the pure eligibility rules, one of which _derives_ the
+  complainable states from `RESERVATION_FLOW` rather than restating them, so widening the
+  lifecycle forces a decision here too; 18 integration tests against real PostgreSQL covering
+  both parties complaining, the refusals, the workshop being refused both operations endpoints,
+  opening without a complaint, both outcomes and their exact ledger consequences, the
+  append-only reversal, double resolution, stale versions, replay, and the queue moving a
+  complaint from one list to the other.
+
+- **Screens, added later:** `/staff/ops/disputes` shows both accounts and the agreed terms together,
+  for open cases as well as new complaints. Customers file from `/reservations` and workshops from
+  `/provider/terminal`, only while the car is checked in. The customer is not identified to
+  operations, and is never shown the workshop's account.
+
+#### PR 6B: Settlement batches and provider statements — **done**
+
+- **Business Outcome:** The platform can now invoice what it earns. Finance issues a workshop one
+  statement per calendar month, records the money that arrives against it, and the workshop can
+  see exactly what it is charged and what it still owes. Before this, an accrual was written at
+  completion and then sat there for ever.
+- **Schema Changes:** `settlement_batches`, `settlement_line_items`, `settlement_payments`, plus
+  the permissions `settlement:generate` and `settlement:record_payment`. **No new
+  `CommissionAccrualStatus` member** — "billed" is the existence of a line item.
+- **API Contracts:** `POST` and `GET /api/v1/staff/settlements`,
+  `GET /api/v1/staff/settlements/:id`, `POST /api/v1/staff/settlements/:id/payments`,
+  `GET /api/v1/provider/statements`.
+- **A calendar month is a timezone question, and this was the slice that had to answer it.**
+  Every other window in the codebase is relative to `now` precisely so "today" never depends on
+  where the server runs; `src/lib/provider/worklist.ts` says as much. A statement cannot dodge
+  it: a job completed at 00:30 on 1 December in Cairo is 22:30 on 30 November in UTC.
+  `src/lib/settlement/period.ts` resolves Cairo months to UTC instants, and its tests assert the
+  adjacency property — each month's end is the next month's start — across four years, so both
+  of Egypt's annual transitions are crossed repeatedly rather than sampled.
+- **Decisions of record:**
+  - **Two database constraints carry the integrity, not the code.** `settlement_batches` is
+    unique on `(provider, year, month)`, and `settlement_line_items.reservationId` is unique
+    across the whole table, so a job can appear on at most one statement ever. Both are asserted
+    by writing the duplicate directly, bypassing the code path meant to prevent it.
+  - **The paid total is re-summed from the payment rows on every payment**, never incremented. A
+    counter that is applied twice or lost to a retry leaves a balance nobody can explain.
+  - **An accrual becomes `SETTLED` when the money arrives, not when the invoice is issued.**
+    Being billed is already recorded by the line item.
+  - **A reversed job appears netted to zero rather than omitted.** A statement that silently
+    drops a job the workshop remembers doing is a statement it will not trust. A month whose
+    every job was reversed owes nothing and so is issued `SETTLED`: left `ISSUED` it could never
+    be cleared, because any payment against a zero balance is an overpayment.
+  - **Strict period selection, with the backlog surfaced.** A statement labelled November never
+    contains October's work. The cost is that an ungenerated month leaves money uncollected, so
+    generation returns `unbilledBeforePeriod` — accruals older than this period that are on no
+    statement at all.
+  - **Finance bills; operations decides disputes.** Neither role holds the other's permissions,
+    and the separation is asserted from both directions.
+- **Deliberately deferred:** the finance and statement screens (sized like PR 5F, and the reason
+  PR 5F existed at all), CSV or PDF export, scheduled generation — there is still no job runner,
+  and `unbilledBeforePeriod` is what stops a missed month going unnoticed — and credit limits
+  with the "exposure healthy" badge the showcase screen promises, because no credit policy has
+  been set and a limit with an invented number would start pausing real workshops on a figure
+  nobody chose.
+
+#### PR 6D: Credit carry-forward — **done**
+
+- **Business Outcome:** A credit raised against a job after the statement that billed it had
+  closed used to be given back by nothing and reported by nothing. The row in
+  `commission_adjustments` was correct; no statement mentioned it and no screen showed it, so the
+  workshop was simply short and had no way to find out. It is now carried onto the next
+  statement, and shown as owed until it is.
+- **How the hole existed:** `generateBatch` selects accruals `WHERE li.id IS NULL` and nets
+  credits at that instant. A credit created after its accrual had a line item therefore matched
+  nothing, and `settlement_line_items.reservationId` being unique table-wide meant it could never
+  be billed again as a line either. PR 6A built the reversal path and PR 6B built the statement;
+  each was right on its own, and the gap was between them.
+- **Decisions of record:**
+  - **A closed statement is never reopened.** It is a record, not a draft. The credit is given
+    back on the next statement instead, which is how credit notes work anywhere.
+  - **A credit is applied whole or not at all,** oldest first, up to what the period charges
+    after its own reversals -- `settlement_batches_amounts_check` forbids a negative statement,
+    and that constraint is what bounds the carry. Splitting a credit across two statements would
+    leave one row partly accounted for, which a single batch pointer cannot express.
+  - **Stopping, not stepping over.** Allocation halts at the first credit too large to fit rather
+    than skipping it to apply a smaller one. A workshop reading two statements should see its
+    credits returned in the order they arose.
+  - **The stamp is the fix.** `settlementBatchId` and `creditedAt` on the adjustment record which
+    statement accounted for a credit; both move together under a CHECK. The money fields stay
+    immutable. Without this there was no way to ask whether a credit had ever been given back,
+    which is why the loss was silent rather than merely wrong.
+  - **Inline reversals are stamped too,** so "accounted for exactly once" is one uniform question
+    over the table rather than two special cases. The inline netting subquery now filters
+    `settlementBatchId IS NULL`, without which a carried credit would be netted a second time.
+  - **Concurrency:** the stamping `updateMany` keeps `settlementBatchId: null` in its filter and
+    refuses the batch if it does not claim every credit it counted, so two generations racing
+    cannot both give back the same money.
+  - **A waiting credit is disclosed, not hidden.** `pendingCreditMinor` appears on the workshop's
+    own page and on the generation result. The defect was invisibility; visibility is the fix,
+    and carrying is only the mechanism.
+- **Deliberately not in this slice:** `COMPLETED --> DISPUTED` stays shut. This makes opening it
+  safe; opening it is a commercial decision about clawing back commission already billed.
+- **Test Strategy:** 9 unit tests on the pure allocator, including a conservation property --
+  applied plus remaining equals the total owed, across many statement sizes -- so a credit cannot
+  evaporate for any input; 4 integration tests against real PostgreSQL covering the carry, the
+  oversized credit that waits visibly, the inline credit that must not also be carried, and the
+  CHECK refusing a half-stamped row; 4 Playwright tests on the two new panels.
+
+#### PR 6C: Verified reviews — **done**
+
+- **Business Outcome:** A customer who actually completed a visit can review it, and a shopper
+  comparing offers can see how often that branch honored its locked price and its agreed scope.
+  This is the last of the 32 declared tables to be built.
+- **Surfaces:** the review card on `/reservations` (the real customer surface, not the
+  `/my-reservations` demo), the verified-review panel on the public offer detail, and
+  `POST /api/v1/staff/reviews/[reviewId]/hide` for operations.
+- **Decisions of record:**
+  - **Structured facts are published; free text is not.** The offer page carries the rating
+    average, the verified visit count, and the two honored counts. Comments are stored and shown
+    to the author, the workshop and operations, but never published, because nobody is staffed
+    to moderate them and a libellous sentence would sit public until somebody noticed. The
+    tick-boxes need no moderation and are the stronger signal anyway: they are the two promises
+    the platform actually makes.
+  - **An average needs three reviews.** Below that the count shows without a mean. One bad visit
+    should not define a workshop's page.
+  - **One review per visit, final.** Enforced by a unique index, not only by the code that means
+    to check. Operations can hide an abusive review, which conceals it and never rewrites it;
+    the author still sees their own words and is told it is not public. All three hidden fields
+    move together under a CHECK, so no moderation action exists without a recorded reason.
+  - **Thirty days** from completion, inclusive at the boundary, taken from `CompletionRecord` --
+    the only record of when the visit actually closed. A reviewable status with no completion
+    record is refused rather than given a fresh window from the current clock.
+  - **`COMPLETED` and `RESOLVED_COMPLETED` are reviewable.** A dispute resolved in the workshop's
+    favour is still a visit that happened, and excluding it would silence exactly the customers
+    with most to say. A unit test derives the list from `RESERVATION_FLOW` rather than restating
+    it.
+  - **Ownership is checked before anything else,** and a booking that does not exist is refused
+    exactly as someone else's is, so an id cannot be probed for the existence of a stranger's
+    booking.
+  - **The aggregate is on the offer detail only,** computed live. A per-row figure on the
+    discovery list would want a counter denormalised onto the branch, and a counter that can
+    drift from the rows it counts is what PR 6B's payment total was written to avoid. Because
+    the summary now runs on that path, a failure in it would 503 the whole offer page, so the
+    real discovery E2E asserts the panel renders.
+- **Still open:** no workshop reply to a review, and no review reminder -- there is still no job
+  runner to send one.
+
+#### PR 6B-UI: The screens for billing and statements — **done**
+
+- **Business Outcome:** Finance can issue a workshop its monthly statement, read what every one
+  of them owes, and record payments as they arrive. A workshop can see what it has been charged,
+  job by job, and what it still owes. PR 6B shipped the whole billing transaction with no
+  surface, so until this landed the only person who could invoice anyone was someone able to
+  issue an HTTP request by hand.
+- **Surfaces:** `/staff/finance/settlements` (`SettlementConsole`, finance and admin only, with
+  a nav entry gated on the FINANCE department) and `/provider/statements`
+  (`ProviderStatements`, read-only).
+- **Decisions of record:**
+  - **The workshop's view is read-only.** A workshop disputing a figure has the complaint route
+    from PR 6A. Letting it edit a statement would make the ledger an argument rather than a
+    record.
+  - **A 403 is explained in place, never redirected.** A finance screen refusing an operations
+    supervisor is the separation of duties working; bouncing them to a login page they are
+    already past would hide that.
+  - **The workshop directory is loaded separately from the statements.** One malformed branch
+    row can fail `/api/v1/staff/providers` for everyone, and the statements are what finance came
+    to read. A directory failure disables issuing and says so, and leaves the list intact.
+  - **A mistyped payment amount is refused before it is sent**, because the figure is reconciled
+    against money in a bank account.
+  - **A refused payment keeps its reason and what was typed.** Reloading the statement after a
+    refusal is necessary — the balance and version have moved — but the first implementation
+    cleared the error on reload, so the refusal never appeared. Caught by its own E2E test;
+    the same shape as the race fixed in PR 5D.
+  - **A statement paid in full offers no payment form at all**, rather than a form that will
+    always be refused.
+- **Also in this change:** `minimatch` pinned to 11.0.31 via `overrides`. A new advisory
+  (GHSA-p9q2-3w37-w9wr) landed against 11.0.0–11.0.24, reached only through
+  `eslint-config-next` → `typescript-eslint`, so it is lint-time and dev-only. Unrelated to this
+  work, but an unexplained delta in a security gate is how a real finding gets ignored later.
+- **Coverage:** 17 Playwright tests across both viewports (34 runs), registered in **both** mocked
+  projects — `testMatch` is an allowlist, and a spec missing from it is silently never run.
+
 ### PR 6: Commission Statements, Reconciliation & Support Console
 
 - **Business Outcome:** Periodic merchant statement batch generation, commission collection tracking, customer dispute workflows, and verified reviews.

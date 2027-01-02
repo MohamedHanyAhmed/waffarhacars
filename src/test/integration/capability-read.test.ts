@@ -48,6 +48,7 @@ async function identity(role: "SALES_AGENT" | "OPS_SUPERVISOR" | "FINANCE_OFFICE
       token,
       expiresAt: new Date(Date.now() + 86400000),
       lastActivityAt: new Date(),
+      mfaVerifiedAt: new Date(),
     },
   });
   const signature = crypto.createHmac("sha256", secret).update(token).digest("base64");

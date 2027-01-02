@@ -79,9 +79,10 @@ export async function resolveArrivalFailure(
           "This reservation changed; reload and try again."
         );
       }
-      if (reservation.status !== "CONFIRMED") {
+      if (input.outcome === "CONFIRMED_NO_SHOW" && reservation.status !== "CONFIRMED") {
         // The customer turned up, or cancelled, after the report was filed. The booking's own
-        // history is the better evidence, so the report is dismissed rather than forced.
+        // history is the better evidence, so a no-show is refused. Dismissing stays possible:
+        // it changes nothing about the booking, and is the only way the report leaves the queue.
         throw new ReservationError(
           409,
           "RESERVATION_NOT_CONFIRMED",
@@ -204,6 +205,8 @@ export async function listArrivalFailures(limit = 100) {
     // Computed here rather than left to the caller, so every surface answers the same way
     // about whether this one may be finalised yet.
     eligibleAt: noShowEligibleAt(report.reservation.scheduledEndAt).toISOString(),
-    eligibleNow: isNoShowEligible(report.reservation.scheduledEndAt, now),
+    eligibleNow:
+      report.reservation.status === "CONFIRMED" &&
+      isNoShowEligible(report.reservation.scheduledEndAt, now),
   }));
 }

@@ -77,6 +77,10 @@ export function StaffDashboard() {
           router.replace("/staff/mfa/enroll");
           return;
         }
+        if (json.state === "MFA_VERIFICATION_REQUIRED") {
+          router.replace("/staff/login");
+          return;
+        }
         if (json.state === "SUSPENDED") {
           setError(t("staff.suspended") || "Account suspended");
           setIsLoading(false);

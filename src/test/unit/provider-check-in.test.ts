@@ -173,15 +173,17 @@ describe("Reservation states this slice may write", () => {
     expect(canTransitionNow("CHECKED_IN", "COMPLETED")).toBe(true);
   });
 
-  it("still refuses the states PR 6 owns", () => {
-    // NO_SHOW left this list in PR 5E, which brought the transaction that can honour it.
-    // Disputes and their resolutions remain unimplemented.
+  it("no longer refuses any state the lifecycle can reach", () => {
+    // This assertion inverted in PR 6A. NO_SHOW left the refused list in 5E and the three
+    // dispute states in 6A, each arriving with the transaction that honours it, so nothing
+    // reachable is refused any more. Only DRAFT and EXPIRED remain unwritten, and no
+    // transaction targets them.
     for (const [from, target] of [
       ["CHECKED_IN", "DISPUTED"],
       ["DISPUTED", "RESOLVED_COMPLETED"],
       ["DISPUTED", "RESOLVED_CANCELLED"],
     ] as const) {
-      expect(canTransitionNow(from, target)).toBe(false);
+      expect(canTransitionNow(from, target)).toBe(true);
     }
   });
 

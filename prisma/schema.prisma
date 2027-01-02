@@ -55,6 +55,15 @@ model User {
   checkInsPerformed           CheckInEvent[]            @relation("CheckInStaff")
   completionsPerformed        CompletionRecord[]        @relation("CompletionStaff")
   arrivalFailuresReported     ArrivalFailureReport[]    @relation("ArrivalFailureReporter")
+  disputeComplaintsRaised     DisputeComplaint[]        @relation("DisputeComplainant")
+  disputeComplaintsReviewed   DisputeComplaint[]        @relation("DisputeComplaintReviewer")
+  disputesOpened              DisputeCase[]             @relation("DisputeOpener")
+  disputesResolved            DisputeCase[]             @relation("DisputeResolver")
+  commissionAdjustments       CommissionAdjustment[]    @relation("CommissionAdjustmentAuthor")
+  settlementBatchesGenerated  SettlementBatch[]         @relation("SettlementGeneratedBy")
+  settlementPaymentsRecorded  SettlementPayment[]       @relation("SettlementPaymentRecordedBy")
+  verifiedReviewsWritten      VerifiedReview[]          @relation("VerifiedReviewAuthor")
+  verifiedReviewsHidden       VerifiedReview[]          @relation("VerifiedReviewModerator")
   arrivalFailuresResolved     ArrivalFailureReport[]    @relation("ArrivalFailureResolver")
 
   @@unique([email])
@@ -74,6 +83,7 @@ model Session {
   user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   lastActivityAt        DateTime
   lastReauthenticatedAt DateTime?
+  mfaVerifiedAt         DateTime?
 
   @@unique([token])
   @@index([userId])
@@ -473,6 +483,8 @@ model ProviderOrganization {
   reservations       Reservation[]
   staffMemberships   ProviderStaffMembership[]
   commissionAccruals CommissionAccrual[]
+  settlementBatches  SettlementBatch[]
+  verifiedReviews    VerifiedReview[]
 
   @@index([status, primaryCluster])
   @@index([createdByUserId])
@@ -528,6 +540,7 @@ model ProviderBranch {
   currentCapabilities BranchCapabilityCurrent[]
   reservations        Reservation[]
   checkInPasses       DiscountCheckInPass[]
+  verifiedReviews     VerifiedReview[]
 
   @@unique([providerOrganizationId, branchCode])
   @@unique([id, providerOrganizationId])
@@ -599,6 +612,7 @@ model Offer {
   creationRequestFingerprint String                    @db.VarChar(64)
   createdAt                  DateTime                  @default(now())
   updatedAt                  DateTime                  @updatedAt
+  verifiedReviews            VerifiedReview[]
 
   @@unique([id, providerOrganizationId])
   @@index([providerOrganizationId, branchId, createdAt])
@@ -836,6 +850,255 @@ enum ReservationStatus {
   RESOLVED_CANCELLED
 }
 
+enum DisputeRaisedBy {
+  CUSTOMER
+  PROVIDER_STAFF
+}
+
+enum DisputeCategory {
+  SERVICE_NOT_PERFORMED
+  QUALITY
+  OVERCHARGE
+  VEHICLE_DAMAGE
+  OTHER
+}
+
+enum DisputeComplaintStatus {
+  PENDING
+  OPENED
+  DISMISSED
+}
+
+enum DisputeOutcome {
+  RESOLVED_COMPLETED
+  RESOLVED_CANCELLED
+}
+
+enum CommissionAdjustmentKind {
+  REVERSAL
+  WRITE_OFF
+}
+
+model DisputeComplaint {
+  // What one side says went wrong, recorded before operations has looked at it.
+  //
+  // Deliberately not unique on reservationId: the customer and the workshop may both complain
+  // about the same visit, and folding those into one row would silently discard one side's
+  // account of it. One voice each instead.
+  id               String                 @id @default(uuid()) @db.Uuid
+  reservationId    String                 @db.Uuid
+  reservation      Reservation            @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  raisedByUserId   String                 @db.Uuid
+  raisedByUser     User                   @relation("DisputeComplainant", fields: [raisedByUserId], references: [id], onDelete: Restrict)
+  raisedBy         DisputeRaisedBy
+  category         DisputeCategory
+  description      String                 @db.VarChar(2000)
+  status           DisputeComplaintStatus @default(PENDING)
+  filedAt          DateTime               @default(now())
+  reviewedAt       DateTime?
+  reviewedByUserId String?                @db.Uuid
+  reviewedByUser   User?                  @relation("DisputeComplaintReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([reservationId, raisedByUserId])
+  @@index([status, filedAt])
+  @@map("dispute_complaints")
+}
+
+model DisputeCase {
+  // The formal dispute operations opened, and its decision.
+  //
+  // One per reservation: a second dispute over one visit would be the same argument twice,
+  // and two open cases could resolve in opposite directions.
+  id               String          @id @default(uuid()) @db.Uuid
+  reservationId    String          @unique @db.Uuid
+  reservation      Reservation     @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  openedByUserId   String          @db.Uuid
+  openedByUser     User            @relation("DisputeOpener", fields: [openedByUserId], references: [id], onDelete: Restrict)
+  openedAt         DateTime        @default(now())
+  outcome          DisputeOutcome?
+  resolutionNote   String?         @db.VarChar(2000)
+  resolvedAt       DateTime?
+  resolvedByUserId String?         @db.Uuid
+  resolvedByUser   User?           @relation("DisputeResolver", fields: [resolvedByUserId], references: [id], onDelete: Restrict)
+  version          Int             @default(1)
+
+  @@index([outcome, openedAt])
+  @@map("dispute_cases")
+}
+
+model CommissionAdjustment {
+  // Compensating entries against a receivable. Append-only: an accrual is never deleted or
+  // silently changed, so a reversal is a new row that stands beside it, and the pair reads as
+  // the history of what was owed and what was given back.
+  //
+  // amountMinor is always positive and `kind` carries the direction. A signed column invites a
+  // SUM that nets credits against debits and reports a plausible wrong number.
+  id                     String                   @id @default(uuid()) @db.Uuid
+  reservationId          String                   @db.Uuid
+  accrual                CommissionAccrual        @relation(fields: [reservationId], references: [reservationId], onDelete: Restrict)
+  providerOrganizationId String                   @db.Uuid
+  kind                   CommissionAdjustmentKind
+  currency               String                   @db.Char(3)
+  amountMinor            BigInt
+  reason                 String                   @db.VarChar(500)
+  createdByUserId        String                   @db.Uuid
+  createdByUser          User                     @relation("CommissionAdjustmentAuthor", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdAt              DateTime                 @default(now())
+  // Which statement accounted for this credit, and when. Null means it has not been accounted
+  // for yet and is owed to the workshop on a future statement.
+  //
+  // This is the fact the table was missing. Without it there was no way to ask whether a credit
+  // had been given back, so a credit raised after its accrual was billed was netted by nothing
+  // and reported by nothing: correct in this table, absent from every statement. The money
+  // fields above stay immutable -- this records only where the credit was accounted.
+  settlementBatchId      String?                  @db.Uuid
+  settlementBatch        SettlementBatch?         @relation(fields: [settlementBatchId], references: [id], onDelete: Restrict)
+  creditedAt             DateTime?
+
+  @@index([providerOrganizationId, kind, createdAt])
+  // The carry-forward queue: unaccounted credits for a provider, oldest first.
+  @@index([providerOrganizationId, settlementBatchId, createdAt])
+  @@map("commission_adjustments")
+}
+
+enum SettlementBatchStatus {
+  ISSUED
+  PARTIALLY_PAID
+  SETTLED
+}
+
+model SettlementBatch {
+  // One month's bill to one workshop.
+  //
+  // The unique period key is the invariant that stops a workshop being billed twice for the
+  // same month: a second generation is refused by the database, not only by the code that
+  // meant to check.
+  //
+  // Period bounds are stored as resolved UTC instants rather than recomputed on read, because
+  // the Cairo offset moves twice a year and a statement must still mean, years later, exactly
+  // the window it was issued for.
+  id                     String                 @id @default(uuid()) @db.Uuid
+  providerOrganizationId String                 @db.Uuid
+  providerOrganization   ProviderOrganization   @relation(fields: [providerOrganizationId], references: [id], onDelete: Restrict)
+  periodYear             Int
+  periodMonth            Int
+  periodLabel            String                 @db.VarChar(7)
+  periodStartAt          DateTime
+  periodEndAt            DateTime
+  currency               String                 @db.Char(3)
+  grossAmountMinor       BigInt
+  adjustmentAmountMinor  BigInt                 @default(0)
+  // The part of adjustmentAmountMinor that is a credit carried from an earlier period rather
+  // than a reversal of one of this statement's own lines. Held separately because the totals
+  // reconciliation compares the batch against its line items, and a carried credit belongs to
+  // no line here: the job it reverses was billed on a statement that is already closed.
+  carriedCreditMinor     BigInt                 @default(0)
+  netAmountMinor         BigInt
+  paidAmountMinor        BigInt                 @default(0)
+  lineItemCount          Int
+  status                 SettlementBatchStatus  @default(ISSUED)
+  generatedByUserId      String                 @db.Uuid
+  generatedByUser        User                   @relation("SettlementGeneratedBy", fields: [generatedByUserId], references: [id], onDelete: Restrict)
+  generatedAt            DateTime               @default(now())
+  settledAt              DateTime?
+  version                Int                    @default(1)
+  lineItems              SettlementLineItem[]
+  creditsApplied         CommissionAdjustment[]
+  payments               SettlementPayment[]
+
+  @@unique([providerOrganizationId, periodYear, periodMonth])
+  @@index([status, periodEndAt])
+  @@index([providerOrganizationId, periodLabel])
+  @@map("settlement_batches")
+}
+
+model SettlementLineItem {
+  // One job on one statement.
+  //
+  // reservationId is unique across the whole table, not merely within a batch: an accrual may
+  // appear on at most one statement ever. No overlapping-period mistake can double-bill a job,
+  // because the database will not hold the second line.
+  //
+  // Gross, adjustment and net are all carried so a reversed job shows as billed and credited
+  // rather than vanishing. A statement that silently omits a job the workshop remembers doing
+  // is a statement it will not trust.
+  id                    String               @id @default(uuid()) @db.Uuid
+  settlementBatchId     String               @db.Uuid
+  settlementBatch       SettlementBatch      @relation(fields: [settlementBatchId], references: [id], onDelete: Restrict)
+  reservationId         String               @unique @db.Uuid
+  accrual               CommissionAccrual    @relation(fields: [reservationId], references: [reservationId], onDelete: Restrict)
+  currency              String               @db.Char(3)
+  grossAmountMinor      BigInt
+  adjustmentAmountMinor BigInt               @default(0)
+  netAmountMinor        BigInt
+  basis                 OfferCommissionBasis
+  rateBps               Int
+  accruedAt             DateTime
+
+  @@index([settlementBatchId, accruedAt])
+  @@map("settlement_line_items")
+}
+
+model SettlementPayment {
+  // Money that arrived. Append-only: a payment that can be edited is a payment nobody can
+  // audit, so corrections are new rows and the running total is always a sum of these.
+  id                String          @id @default(uuid()) @db.Uuid
+  settlementBatchId String          @db.Uuid
+  settlementBatch   SettlementBatch @relation(fields: [settlementBatchId], references: [id], onDelete: Restrict)
+  currency          String          @db.Char(3)
+  amountMinor       BigInt
+  reference         String          @db.VarChar(200)
+  receivedAt        DateTime
+  recordedByUserId  String          @db.Uuid
+  recordedByUser    User            @relation("SettlementPaymentRecordedBy", fields: [recordedByUserId], references: [id], onDelete: Restrict)
+  recordedAt        DateTime        @default(now())
+
+  @@index([settlementBatchId, receivedAt])
+  @@map("settlement_payments")
+}
+
+model VerifiedReview {
+  // What a customer says about a visit that demonstrably happened.
+  //
+  // Unique on reservationId: one review per visit, refused by the database rather than only by
+  // the code that means to check. There is no edit and no delete -- a customer whose complaint
+  // was upheld has the dispute route, and a review that can be rewritten is not a record.
+  //
+  // priceHonored and scopeHonored are the point of the feature. They are the two promises this
+  // platform makes a customer, they come from a tick-box so there is nothing in them to
+  // moderate, and they are what gets published; the comment is not.
+  //
+  // branchId and providerOrganizationId are copied here deliberately: the published summary is
+  // read on a customer-facing path and must not join through the reservation to learn which
+  // branch a review belongs to.
+  id                     String               @id @default(uuid()) @db.Uuid
+  reservationId          String               @unique @db.Uuid
+  reservation            Reservation          @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  customerUserId         String               @db.Uuid
+  customerUser           User                 @relation("VerifiedReviewAuthor", fields: [customerUserId], references: [id], onDelete: Restrict)
+  providerOrganizationId String               @db.Uuid
+  providerOrganization   ProviderOrganization @relation(fields: [providerOrganizationId], references: [id], onDelete: Restrict)
+  branchId               String               @db.Uuid
+  branch                 ProviderBranch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  offerId                String               @db.Uuid
+  offer                  Offer                @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  rating                 Int
+  priceHonored           Boolean
+  scopeHonored           Boolean
+  comment                String?              @db.VarChar(2000)
+  submittedAt            DateTime             @default(now())
+  // Hiding an abusive review conceals it; it never rewrites what was said. All three fields
+  // move together, so no moderation action can exist without a recorded reason and author.
+  hiddenAt               DateTime?
+  hiddenByUserId         String?              @db.Uuid
+  hiddenByUser           User?                @relation("VerifiedReviewModerator", fields: [hiddenByUserId], references: [id], onDelete: Restrict)
+  hiddenReason           String?              @db.VarChar(500)
+
+  @@index([branchId, hiddenAt])
+  @@index([providerOrganizationId, submittedAt])
+  @@map("verified_reviews")
+}
+
 enum CheckInPassStatus {
   ACTIVE
   CONSUMED
@@ -882,8 +1145,11 @@ model Reservation {
   checkInEvent          CheckInEvent?
   completionCredentials CompletionCredential[]
   completionRecord      CompletionRecord?
+  verifiedReview        VerifiedReview?
   commissionAccrual     CommissionAccrual?
   arrivalFailureReport  ArrivalFailureReport?
+  disputeComplaints     DisputeComplaint[]
+  disputeCase           DisputeCase?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1158,6 +1424,9 @@ model CommissionAccrual {
   amountMinor            BigInt
   status                 CommissionAccrualStatus @default(ACCRUED)
   accruedAt              DateTime                @default(now())
+
+  adjustments        CommissionAdjustment[]
+  settlementLineItem SettlementLineItem?
 
   @@index([providerOrganizationId, status, accruedAt])
   @@map("commission_accruals")

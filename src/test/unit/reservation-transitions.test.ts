@@ -78,34 +78,45 @@ describe("Reservation flow table", () => {
 });
 
 describe("Statuses this slice may write", () => {
-  it("is limited to confirmation, cancellation, check-in, completion and no-show", () => {
+  it("covers every state a transaction writes, and only those", () => {
     // Pinned on purpose: widening it is how a slice declares it can honour a state's
     // consequences, so adding one must be a deliberate edit here. Check-in joined in PR 5A,
-    // completion in PR 5B alongside the accrual that must exist whenever it is written, and
-    // no-show in PR 5E with the two-step flow that keeps the decision away from the workshop.
+    // completion in PR 5B alongside the accrual that must exist whenever it is written,
+    // no-show in PR 5E with the two-step flow that keeps the decision away from the workshop,
+    // and the three dispute states in PR 6A with the case and ledger entry they imply.
     expect([...IMPLEMENTED_STATUSES].sort()).toEqual([
       "CANCELLED",
       "CHECKED_IN",
       "COMPLETED",
       "CONFIRMED",
+      "DISPUTED",
       "NO_SHOW",
+      "RESOLVED_CANCELLED",
+      "RESOLVED_COMPLETED",
     ]);
   });
 
-  it("blocks legal moves whose target has no transaction yet", () => {
-    // Legal in the lifecycle, but disputes and their resolutions arrive with PR 6.
-    expect(canTransition("CHECKED_IN", "DISPUTED")).toBe(true);
-    expect(canTransitionNow("CHECKED_IN", "DISPUTED")).toBe(false);
-    expect(canTransitionNow("DISPUTED", "RESOLVED_COMPLETED")).toBe(false);
-    expect(canTransitionNow("DISPUTED", "RESOLVED_CANCELLED")).toBe(false);
+  it("leaves out the two states nothing can write", () => {
+    // DRAFT and EXPIRED are declared in the lifecycle but unreachable: no transaction creates
+    // a draft, because the slot-hold step was never built and a reservation is born CONFIRMED.
+    // Listing them would claim a capability that does not exist, and a DRAFT nobody can expire
+    // is a slot held for ever.
+    expect(IMPLEMENTED_STATUSES).not.toContain("DRAFT");
+    expect(IMPLEMENTED_STATUSES).not.toContain("EXPIRED");
+    expect(canTransition("DRAFT", "EXPIRED")).toBe(true);
+    expect(canTransitionNow("DRAFT", "EXPIRED")).toBe(false);
   });
 
-  it("still permits what this slice implements", () => {
+  it("permits every legal move into a state a transaction writes", () => {
     expect(canTransitionNow("DRAFT", "CONFIRMED")).toBe(true);
     expect(canTransitionNow("CONFIRMED", "CANCELLED")).toBe(true);
     expect(canTransitionNow("CONFIRMED", "CHECKED_IN")).toBe(true);
     expect(canTransitionNow("CHECKED_IN", "COMPLETED")).toBe(true);
     expect(canTransitionNow("CONFIRMED", "NO_SHOW")).toBe(true);
+    expect(canTransitionNow("CHECKED_IN", "DISPUTED")).toBe(true);
+    expect(canTransitionNow("CHECKED_IN", "CANCELLED")).toBe(true);
+    expect(canTransitionNow("DISPUTED", "RESOLVED_COMPLETED")).toBe(true);
+    expect(canTransitionNow("DISPUTED", "RESOLVED_CANCELLED")).toBe(true);
   });
 });
 

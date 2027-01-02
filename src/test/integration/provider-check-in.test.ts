@@ -66,6 +66,18 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
     expect(event.method).toBe("FALLBACK_CODE");
   });
 
+  it("refuses a fallback code for a booking that does not exist", async () => {
+    const { staff } = await arrival();
+
+    const { response, body } = await checkIn(staff.session, {
+      reservationId: crypto.randomUUID(),
+      fallbackCode: "000000",
+    });
+
+    expect(response.status).toBe(404);
+    expect(body.error).toBe("PASS_NOT_RECOGNISED");
+  });
+
   it("admits exactly one of two terminals scanning the same pass at once", async () => {
     const { staff, reservationId, payload } = await arrival();
 
@@ -411,6 +423,52 @@ describe("Workshop check-in through real sessions, routes, and PostgreSQL", () =
     // before any provider logic runs. Only membership status is this slice's to conceal, and
     // overriding a platform-wide decision to make the two look alike would be the wrong call.
     expect(refusedUser.response.status).toBe(403);
+  });
+
+  it("refuses a workshop session past its shift or idle limit", async () => {
+    const { staff, reservationId, payload } = await arrival();
+    const db = getPrisma();
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+
+    await db.session.updateMany({
+      where: { userId: staff.userId },
+      data: { lastActivityAt: hoursAgo(2) },
+    });
+    expect((await checkIn(staff.session, { passPayload: payload })).response.status).toBe(401);
+
+    await db.session.updateMany({
+      where: { userId: staff.userId },
+      data: { createdAt: hoursAgo(12), lastActivityAt: new Date() },
+    });
+    expect((await checkIn(staff.session, { passPayload: payload })).response.status).toBe(401);
+    expect(await db.checkInEvent.count({ where: { reservationId } })).toBe(0);
+
+    await db.session.updateMany({
+      where: { userId: staff.userId },
+      data: { createdAt: hoursAgo(11), lastActivityAt: hoursAgo(1) },
+    });
+    expect((await checkIn(staff.session, { passPayload: payload })).response.status).toBe(200);
+  });
+
+  it("refuses a customer cancelling alone once the car has been checked in", async () => {
+    const { f, staff, reservationId, payload } = await arrival();
+    expect((await checkIn(staff.session, { passPayload: payload })).response.status).toBe(200);
+
+    const cancelled = await cancelReservationRoute(
+      request(`/api/v1/reservations/${reservationId}/cancel`, "POST", f.customer.session, {
+        commandId: crypto.randomUUID(),
+        expectedVersion: 2,
+      }),
+      { params: Promise.resolve({ reservationId }) }
+    );
+
+    expect(cancelled.status).toBe(409);
+    expect((await cancelled.json()).error).toBe("TRANSITION_NOT_ALLOWED");
+    const reservation = await getPrisma().reservation.findUniqueOrThrow({
+      where: { id: reservationId },
+    });
+    expect(reservation.status).toBe("CHECKED_IN");
+    expect(reservation.cancelledAt).toBeNull();
   });
 
   it("refuses a customer, a platform staff member and an anonymous caller", async () => {

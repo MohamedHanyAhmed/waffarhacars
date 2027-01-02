@@ -53,7 +53,9 @@ export function request(
   });
 }
 
-export async function identity(role: "SALES_AGENT" | "OPS_SUPERVISOR" | "CUSTOMER") {
+export async function identity(
+  role: "SALES_AGENT" | "OPS_SUPERVISOR" | "FINANCE_OFFICER" | "CUSTOMER"
+) {
   const db = getPrisma();
   const user = await db.user.create({
     data: {
@@ -74,7 +76,8 @@ export async function identity(role: "SALES_AGENT" | "OPS_SUPERVISOR" | "CUSTOME
       data: {
         userId: user.id,
         employeeNumber: `R${crypto.randomUUID().slice(0, 12)}`,
-        department: role === "SALES_AGENT" ? "SALES" : "OPERATIONS",
+        department:
+          role === "SALES_AGENT" ? "SALES" : role === "FINANCE_OFFICER" ? "FINANCE" : "OPERATIONS",
         isActive: true,
         mustChangePassword: false,
       },
@@ -93,6 +96,7 @@ export async function identity(role: "SALES_AGENT" | "OPS_SUPERVISOR" | "CUSTOME
       token,
       expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
       lastActivityAt: new Date(),
+      mfaVerifiedAt: role === "CUSTOMER" ? null : new Date(),
     },
   });
   return { id: user.id, session: cookie(token) };
@@ -165,7 +169,13 @@ export async function fixture(options: { bookingRule?: string; capacity?: number
       latitude: "30.061200",
       longitude: "31.341100",
       contactPhone: "+201033334444",
-      operatingHours: [{ dayOfWeek: 1, openTime: "09:00", closeTime: "17:00", isClosed: false }],
+      // Always open, because these suites book relative to now, whatever time that is.
+      operatingHours: Array.from({ length: 7 }, (_, dayOfWeek) => ({
+        dayOfWeek,
+        openTime: "00:00",
+        closeTime: "23:59",
+        isClosed: false,
+      })),
       status: "ACTIVE",
       version: 2,
       concurrentCapacity: options.capacity ?? 5,

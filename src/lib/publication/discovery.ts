@@ -4,6 +4,7 @@ import { getPrisma } from "@/lib/db";
 import { deriveOfferPricing } from "@/domain/offerPricing";
 import { getServerEnv } from "@/lib/env";
 import { OperatingHoursSchema } from "@/lib/provider/validation";
+import { branchReviewSummary } from "@/lib/review/aggregate";
 
 export const PUBLIC_CATEGORY_CODES = [
   "EXPRESS_MAINTENANCE",
@@ -210,7 +211,12 @@ export async function getPublicOffer(offerId: string, asOf?: Date) {
   const rows = await getPrisma().$queryRaw<PublicOfferRow[]>(
     eligibleRowsQuery({ offerId, asOf, limit: 1 })
   );
-  return rows[0] ? mapPublicOffer(rows[0]) : null;
+  if (!rows[0]) return null;
+  // Verified reviews ride along on the detail only, never on the list: a per-row aggregate on
+  // the listing path would want a counter denormalised onto the branch, and a counter that can
+  // drift from the rows it counts is exactly what PR 6B's payment total was written to avoid.
+  const reviews = await branchReviewSummary(rows[0].branchId);
+  return { ...mapPublicOffer(rows[0]), reviews };
 }
 
 export async function listPublicOffers(args: {

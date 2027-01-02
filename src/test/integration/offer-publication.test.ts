@@ -116,6 +116,7 @@ async function createStaff(role: "SALES_AGENT" | "OPS_SUPERVISOR" | "FINANCE_OFF
       token,
       expiresAt: new Date(Date.now() + 60 * 60 * 1000),
       lastActivityAt: new Date(),
+      mfaVerifiedAt: new Date(),
     },
   });
   return { userId: provisioned.userId, cookie: signedCookie(token) };
@@ -627,7 +628,16 @@ describe("Published offer routes with real PostgreSQL and resolved staff session
         "customerPriceMinor",
         "savingsMinor",
         "discountRateBps",
+        // Added by PR 6C. This list is exact on purpose, so a field cannot join the public
+        // payload without someone deciding it should be public.
+        "reviews",
       ].sort()
+    );
+    // What a shopper is shown about reviews, and nothing more: no comments, no reviewer, no
+    // reservation id. Publishing a comment is a product decision this payload must not make
+    // by accident.
+    expect(Object.keys(detail.data.reviews).sort()).toEqual(
+      ["reviewCount", "averageRating", "priceHonoredCount", "scopeHonoredCount"].sort()
     );
     expect(Object.keys(detail.data.provider).sort()).toEqual(["id", "nameEn", "nameAr"].sort());
     expect(Object.keys(detail.data.branch).sort()).toEqual(

@@ -10,6 +10,8 @@ import {
   DEFAULT_WEEKLY_HOURS,
 } from "@/components/staff/OperatingHoursEditor";
 import { GeolocationCapture } from "@/components/staff/GeolocationCapture";
+import { BranchCapacityField } from "@/components/staff/BranchCapacityField";
+import { isValidBranchCapacity } from "@/lib/provider/branch-capacity";
 import { ConflictResolver } from "@/components/staff/ConflictResolver";
 import { OutcomeUnknownBanner } from "@/components/staff/OutcomeUnknownBanner";
 import type { CairoCluster, OperatingHoursEntry } from "@/lib/provider/validation";
@@ -51,6 +53,7 @@ export default function EditBranchPage({
   const [latitude, setLatitude] = useState<number | "">("");
   const [longitude, setLongitude] = useState<number | "">("");
   const [contactPhone, setContactPhone] = useState("+20");
+  const [concurrentCapacity, setConcurrentCapacity] = useState<number | "">(1);
   const [operatingHours, setOperatingHours] = useState<OperatingHoursEntry[]>(DEFAULT_WEEKLY_HOURS);
   const [hoursConfirmed, setHoursConfirmed] = useState(true);
   const [expectedVersion, setExpectedVersion] = useState<number>(1);
@@ -104,6 +107,7 @@ export default function EditBranchPage({
           setLatitude(data.latitude);
           setLongitude(data.longitude);
           setContactPhone(data.contactPhone);
+          setConcurrentCapacity(data.concurrentCapacity ?? 1);
           setOperatingHours(
             Array.isArray(data.operatingHours) && data.operatingHours.length > 0
               ? data.operatingHours
@@ -144,6 +148,10 @@ export default function EditBranchPage({
 
     if (!/^\+20\d{9,10}$/.test(contactPhone.trim())) {
       errors.contactPhone = "Egyptian phone number required (+20 followed by 9-10 digits)";
+    }
+
+    if (!isValidBranchCapacity(concurrentCapacity)) {
+      errors.concurrentCapacity = t("onboarding.branch.capacityInvalid");
     }
 
     if (!hoursConfirmed) {
@@ -187,6 +195,7 @@ export default function EditBranchPage({
           latitude: Number(latitude),
           longitude: Number(longitude),
           contactPhone: contactPhone.trim(),
+          concurrentCapacity,
           operatingHours,
         }),
       });
@@ -263,7 +272,8 @@ export default function EditBranchPage({
             latest.cluster === cluster &&
             latest.streetAddressEn === streetAddressEn.trim() &&
             latest.streetAddressAr === streetAddressAr.trim() &&
-            latest.contactPhone === contactPhone.trim();
+            latest.contactPhone === contactPhone.trim() &&
+            (latest.concurrentCapacity ?? concurrentCapacity) === concurrentCapacity;
 
           if (matchesOurEdit) {
             // Our edit was committed! Reconcile immediately.
@@ -315,6 +325,7 @@ export default function EditBranchPage({
     setLatitude(serverBranch.latitude);
     setLongitude(serverBranch.longitude);
     setContactPhone(serverBranch.contactPhone);
+    setConcurrentCapacity(serverBranch.concurrentCapacity ?? 1);
     setOperatingHours(serverBranch.operatingHours);
     setExpectedVersion(serverBranch.version);
     setReloadTrigger((n) => n + 1);
@@ -677,6 +688,13 @@ export default function EditBranchPage({
             )}
           </div>
 
+          <BranchCapacityField
+            value={concurrentCapacity}
+            disabled={!isEditable || isSubmitting}
+            error={fieldErrors.concurrentCapacity}
+            onChange={setConcurrentCapacity}
+          />
+
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-2">
               {t("onboarding.branch.operatingHoursLabel")} <span className="text-red-500">*</span>
@@ -767,6 +785,7 @@ export default function EditBranchPage({
             streetAddressEn,
             streetAddressAr,
             contactPhone,
+            concurrentCapacity,
           }}
           serverValues={{
             nameEn: serverBranch.nameEn,
@@ -774,6 +793,7 @@ export default function EditBranchPage({
             streetAddressEn: serverBranch.streetAddressEn,
             streetAddressAr: serverBranch.streetAddressAr,
             contactPhone: serverBranch.contactPhone,
+            concurrentCapacity: serverBranch.concurrentCapacity,
           }}
           onApplyServer={handleApplyServerState}
           onOverwrite={() => {

@@ -78,8 +78,24 @@ describe("Staff Lifecycle State Machine Unit Tests", () => {
         mustChangePassword: false,
         twoFactorEnabled: true,
         twoFactorVerified: true,
+        sessionMfaVerified: true,
       })
     ).toBe("ACTIVE");
+  });
+
+  it("resolves MFA_VERIFICATION_REQUIRED when the user enrolled but this session skipped MFA", () => {
+    const enrolled = {
+      isSuspended: false,
+      isActive: true,
+      mustChangePassword: false,
+      twoFactorEnabled: true,
+      twoFactorVerified: true,
+    };
+    expect(resolveStaffLifecycleState({ ...enrolled, sessionMfaVerified: false })).toBe(
+      "MFA_VERIFICATION_REQUIRED"
+    );
+    // Omitted proof must fail closed.
+    expect(resolveStaffLifecycleState(enrolled)).toBe("MFA_VERIFICATION_REQUIRED");
   });
 
   it("handles default fallback values safely", () => {

@@ -85,20 +85,23 @@ export async function reportArrivalFailure(
         };
       }
 
-      const reject = async (reason: Reason): Promise<ArrivalFailureResult> => {
+      const reject = async (
+        reason: Reason,
+        reservationId: string | null = input.reservationId
+      ): Promise<ArrivalFailureResult> => {
         const row = await tx.reservationCommand.create({
           data: {
             commandId: input.commandId,
             actorUserId: actor.userId,
             action,
-            reservationId: input.reservationId,
+            reservationId,
             fingerprint,
             outcome: "REJECTED",
             httpStatus: REASON_STATUS[reason],
             errorCode: reason,
           },
         });
-        return { command: receipt(row), reservationId: input.reservationId, reported: false };
+        return { command: receipt(row), reservationId, reported: false };
       };
 
       const [reservation] = await tx.$queryRaw<
@@ -116,7 +119,8 @@ export async function reportArrivalFailure(
         FOR UPDATE
       `;
       if (!reservation) {
-        return reject("RESERVATION_NOT_REPORTABLE");
+        // An unknown id cannot be stored on the command, which refers to a real reservation.
+        return reject("RESERVATION_NOT_REPORTABLE", null);
       }
       if (!coversReservation(actor, reservation)) return reject("BRANCH_NOT_ASSIGNED");
       // Only a booking still waiting for its customer can be missed. A checked-in car is

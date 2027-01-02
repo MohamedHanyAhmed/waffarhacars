@@ -11,6 +11,8 @@ import {
   DEFAULT_WEEKLY_HOURS,
 } from "@/components/staff/OperatingHoursEditor";
 import { GeolocationCapture } from "@/components/staff/GeolocationCapture";
+import { BranchCapacityField } from "@/components/staff/BranchCapacityField";
+import { isValidBranchCapacity } from "@/lib/provider/branch-capacity";
 import type { CairoCluster, OperatingHoursEntry } from "@/lib/provider/validation";
 
 export default function NewBranchPage({ params }: { params: Promise<{ id: string }> }) {
@@ -29,6 +31,7 @@ export default function NewBranchPage({ params }: { params: Promise<{ id: string
   const [latitude, setLatitude] = useState<number | "">("");
   const [longitude, setLongitude] = useState<number | "">("");
   const [contactPhone, setContactPhone] = useState("+20");
+  const [concurrentCapacity, setConcurrentCapacity] = useState<number | "">(1);
   const [operatingHours, setOperatingHours] = useState<OperatingHoursEntry[]>(DEFAULT_WEEKLY_HOURS);
   const [hoursConfirmed, setHoursConfirmed] = useState(false);
 
@@ -60,6 +63,10 @@ export default function NewBranchPage({ params }: { params: Promise<{ id: string
 
     if (!/^\+20\d{9,10}$/.test(contactPhone.trim())) {
       errors.contactPhone = "Egyptian phone number required (+20 followed by 9-10 digits)";
+    }
+
+    if (!isValidBranchCapacity(concurrentCapacity)) {
+      errors.concurrentCapacity = t("onboarding.branch.capacityInvalid");
     }
 
     if (!hoursConfirmed) {
@@ -101,6 +108,7 @@ export default function NewBranchPage({ params }: { params: Promise<{ id: string
           latitude: Number(latitude),
           longitude: Number(longitude),
           contactPhone: contactPhone.trim(),
+          concurrentCapacity,
           operatingHours,
         }),
       });
@@ -397,6 +405,19 @@ export default function NewBranchPage({ params }: { params: Promise<{ id: string
                   {fieldErrors.contactPhone}
                 </p>
               )}
+            </div>
+
+            <div className="sm:col-span-2">
+              <BranchCapacityField
+                value={concurrentCapacity}
+                disabled={isSubmitting}
+                error={fieldErrors.concurrentCapacity}
+                onChange={(value) => {
+                  setConcurrentCapacity(value);
+                  setIsDirty(true);
+                  setFieldErrors({});
+                }}
+              />
             </div>
           </div>
         </div>

@@ -33,6 +33,7 @@ import { POST as activateBranchHandler } from "@/app/api/v1/staff/ops/providers/
 import { POST as rejectBranchHandler } from "@/app/api/v1/staff/ops/providers/[id]/branches/[branchId]/reject/route";
 import { POST as pauseProviderBranchHandler } from "@/app/api/v1/staff/ops/providers/[id]/branches/[branchId]/pause/route";
 import { POST as resumeProviderBranchHandler } from "@/app/api/v1/staff/ops/providers/[id]/branches/[branchId]/resume/route";
+import { POST as setBranchCapacityHandler } from "@/app/api/v1/staff/ops/providers/[id]/branches/[branchId]/capacity/route";
 import { POST as pauseBranchHandler } from "@/app/api/v1/staff/ops/branches/[branchId]/pause/route";
 import { POST as resumeBranchHandler } from "@/app/api/v1/staff/ops/branches/[branchId]/resume/route";
 import { isBranchOperationallyAvailable } from "@/lib/provider/service";
@@ -216,6 +217,7 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
         token: sessionToken,
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         lastActivityAt: new Date(),
+        mfaVerifiedAt: new Date(),
       },
     });
 
@@ -285,6 +287,7 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
           latitude: 30.0612,
           longitude: 31.3411,
           contactPhone: "01198765432",
+          concurrentCapacity: 2,
           operatingHours: [
             { dayOfWeek: 0, openTime: "09:00", closeTime: "21:00", isClosed: false },
             { dayOfWeek: 1, openTime: "09:00", closeTime: "21:00", isClosed: false },
@@ -300,6 +303,7 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const branchData = await createBranchRes.json();
     expect(branchData.status).toBe("DRAFT");
     expect(branchData.cluster).toBe("NASR_CITY_HELIOPOLIS");
+    expect(branchData.concurrentCapacity).toBe(2);
 
     // 3. Sales submits provider for review
     const submitReq = new NextRequest(
@@ -1042,6 +1046,40 @@ describe("Sales-Managed Provider & Branch Onboarding with Operations Activation 
     const resumedBranch = await resumeBranchRes.json();
     expect(resumedBranch.status).toBe("ACTIVE");
     expect(resumedBranch.version).toBe(4);
+
+    // 5. Change how many cars the live branch takes at once
+    const setCapacity = (cookie: string, body: Record<string, unknown>) =>
+      setBranchCapacityHandler(
+        new NextRequest(
+          `http://localhost:3000/api/v1/staff/ops/providers/${provider.id}/branches/${branch.id}/capacity`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json", cookie },
+            body: JSON.stringify(body),
+          }
+        ),
+        { params: Promise.resolve({ id: provider.id, branchId: branch.id }) }
+      );
+    const sales = await createAuthenticatedStaffUser("SALES_AGENT", "SALES");
+    const wanted = { expectedVersion: 4, concurrentCapacity: 3 };
+    expect((await setCapacity(sales.cookie, wanted)).status).toBe(403);
+    for (const concurrentCapacity of [0, 51, 1.5]) {
+      const invalid = await setCapacity(ops.cookie, { expectedVersion: 4, concurrentCapacity });
+      expect(invalid.status).toBe(400);
+    }
+    const capacityRes = await setCapacity(ops.cookie, wanted);
+    expect(capacityRes.status).toBe(200);
+    const resized = await capacityRes.json();
+    expect(resized.concurrentCapacity).toBe(3);
+    expect(resized.version).toBe(5);
+    expect((await setCapacity(ops.cookie, wanted)).status).toBe(409);
+    const audit = await prisma.securityAuditEvent.findFirstOrThrow({
+      where: {
+        eventType: "BRANCH_CAPACITY_CHANGED",
+        targetEntity: `provider_branch:${branch.id}`,
+      },
+    });
+    expect(audit.metadata).toMatchObject({ previousCapacity: 1, newCapacity: 3 });
   });
 
   it("supports remediable rejection returning to DRAFT and permanent rejection as terminal", async () => {

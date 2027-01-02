@@ -1,3 +1,4 @@
+import { BRANCH_CAPACITY_MAX, BRANCH_CAPACITY_MIN } from "./branch-capacity";
 import { z } from "zod";
 import { normalizeEgyptianPhone } from "@/lib/phone";
 import {
@@ -158,6 +159,12 @@ export const UpdateProviderDraftSchema = z.object({
 
 export type UpdateProviderDraftInput = z.infer<typeof UpdateProviderDraftSchema>;
 
+export const BranchCapacitySchema = z
+  .number()
+  .int()
+  .min(BRANCH_CAPACITY_MIN)
+  .max(BRANCH_CAPACITY_MAX);
+
 export const CreateBranchDraftSchema = z.object({
   branchCode: z
     .string()
@@ -183,6 +190,7 @@ export const CreateBranchDraftSchema = z.object({
     .min(CAIRO_LONGITUDE_MIN, `Longitude must be within Greater Cairo (>= ${CAIRO_LONGITUDE_MIN})`)
     .max(CAIRO_LONGITUDE_MAX, `Longitude must be within Greater Cairo (<= ${CAIRO_LONGITUDE_MAX})`),
   contactPhone: EgyptianPhoneSchema,
+  concurrentCapacity: BranchCapacitySchema.optional(),
   operatingHours: OperatingHoursSchema,
 });
 
@@ -200,10 +208,20 @@ export const UpdateBranchDraftSchema = z.object({
   latitude: z.number().min(CAIRO_LATITUDE_MIN).max(CAIRO_LATITUDE_MAX).optional(),
   longitude: z.number().min(CAIRO_LONGITUDE_MIN).max(CAIRO_LONGITUDE_MAX).optional(),
   contactPhone: EgyptianPhoneSchema.optional(),
+  concurrentCapacity: BranchCapacitySchema.optional(),
   operatingHours: OperatingHoursSchema.optional(),
 });
 
 export type UpdateBranchDraftInput = z.infer<typeof UpdateBranchDraftSchema>;
+
+export const SetBranchCapacitySchema = z
+  .object({
+    expectedVersion: z.number().int().positive(),
+    concurrentCapacity: BranchCapacitySchema,
+  })
+  .strict();
+
+export type SetBranchCapacityInput = z.infer<typeof SetBranchCapacitySchema>;
 
 export const SubmitProviderSchema = z.object({
   expectedVersion: z.number().int().positive(),

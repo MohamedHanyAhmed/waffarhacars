@@ -34,6 +34,7 @@ export const SECURITY_AUDIT_EVENT_TYPES = [
   "BRANCH_REJECTED",
   "BRANCH_PAUSED",
   "BRANCH_RESUMED",
+  "BRANCH_CAPACITY_CHANGED",
 
   // Controlled service catalogue and Sales/Operations offer lifecycle
   "SERVICE_DEFINITION_CREATED",
@@ -70,6 +71,14 @@ export const SECURITY_AUDIT_EVENT_TYPES = [
   "COMPLETION_REJECTED",
   "ARRIVAL_FAILURE_REPORTED",
   "ARRIVAL_FAILURE_RESOLVED",
+  "DISPUTE_COMPLAINT_FILED",
+  "DISPUTE_COMPLAINTS_DISMISSED",
+  "DISPUTE_OPENED",
+  "DISPUTE_RESOLVED",
+  "SETTLEMENT_BATCH_GENERATED",
+  "SETTLEMENT_PAYMENT_RECORDED",
+  "REVIEW_SUBMITTED",
+  "REVIEW_HIDDEN",
 ] as const;
 
 export type SecurityAuditEventType = (typeof SECURITY_AUDIT_EVENT_TYPES)[number];
@@ -324,6 +333,13 @@ const BranchPausedMetadataSchema = z.object({
   reasonCode: z.enum(PROVIDER_PAUSE_REASON_CODES),
 });
 
+const BranchCapacityChangedMetadataSchema = z.object({
+  action: z.literal("SET_BRANCH_CAPACITY"),
+  branchId: z.string().uuid(),
+  previousCapacity: z.number().int(),
+  newCapacity: z.number().int(),
+});
+
 const BranchResumedMetadataSchema = z.object({
   action: z.literal("RESUME_BRANCH"),
   branchId: z.string().uuid(),
@@ -518,6 +534,67 @@ const ArrivalFailureResolvedMetadataSchema = z.object({
   reportedByUserId: z.string().min(1).max(64),
 });
 
+const DisputeComplaintFiledMetadataSchema = z.object({
+  commandId: z.string().uuid(),
+  reservationId: z.string().uuid(),
+  raisedBy: z.enum(["CUSTOMER", "PROVIDER_STAFF"]),
+  category: z.enum(["SERVICE_NOT_PERFORMED", "QUALITY", "OVERCHARGE", "VEHICLE_DAMAGE", "OTHER"]),
+});
+
+const DisputeOpenedMetadataSchema = z.object({
+  reservationId: z.string().uuid(),
+  // How many accounts operations had in front of it when it opened the case.
+  complaintCount: z.number().int().min(1),
+});
+
+const DisputeComplaintsDismissedMetadataSchema = z.object({
+  reservationId: z.string().uuid(),
+  complaintCount: z.number().int().min(1),
+});
+
+const DisputeResolvedMetadataSchema = z.object({
+  reservationId: z.string().uuid(),
+  outcome: z.enum(["RESOLVED_COMPLETED", "RESOLVED_CANCELLED"]),
+  // Present only when money moved, and then stated exactly, so the ledger consequence of a
+  // decision can be read from the audit trail without joining to the ledger itself.
+  commissionAmountMinor: z.string().optional(),
+  reversalAmountMinor: z.string().optional(),
+});
+
+const SettlementBatchGeneratedMetadataSchema = z.object({
+  settlementBatchId: z.string().uuid(),
+  providerOrganizationId: z.string().uuid(),
+  periodLabel: z.string().regex(/^\d{4}-\d{2}$/),
+  lineItemCount: z.number().int().min(1),
+  netAmountMinor: z.string(),
+});
+
+const SettlementPaymentRecordedMetadataSchema = z.object({
+  settlementBatchId: z.string().uuid(),
+  amountMinor: z.string(),
+  // What the statement became, so the collection history reads from the audit trail alone.
+  resultingStatus: z.enum(["PARTIALLY_PAID", "SETTLED"]),
+  outstandingMinor: z.string(),
+});
+
+const ReviewSubmittedMetadataSchema = z.object({
+  verifiedReviewId: z.string().uuid(),
+  reservationId: z.string().uuid(),
+  branchId: z.string().uuid(),
+  rating: z.number().int().min(1).max(5),
+  priceHonored: z.boolean(),
+  scopeHonored: z.boolean(),
+  // Whether anything was written, never what was written: the audit trail is not a second
+  // copy of a customer's words.
+  hasComment: z.boolean(),
+});
+
+const ReviewHiddenMetadataSchema = z.object({
+  verifiedReviewId: z.string().uuid(),
+  branchId: z.string().uuid(),
+  reason: z.string().min(1).max(500),
+});
+
 const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
   STAFF_PROVISIONED: StaffProvisionedMetadataSchema,
   STAFF_ROLE_ASSIGNED: StaffRoleAssignedMetadataSchema,
@@ -544,6 +621,7 @@ const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
   BRANCH_REJECTED: BranchRejectedMetadataSchema,
   BRANCH_PAUSED: BranchPausedMetadataSchema,
   BRANCH_RESUMED: BranchResumedMetadataSchema,
+  BRANCH_CAPACITY_CHANGED: BranchCapacityChangedMetadataSchema,
 
   SERVICE_DEFINITION_CREATED: ServiceDefinitionCreatedMetadataSchema,
   SERVICE_DEFINITION_UPDATED: ServiceDefinitionUpdatedMetadataSchema,
@@ -579,6 +657,20 @@ const AUDIT_METADATA_SCHEMAS: Record<SecurityAuditEventType, z.ZodTypeAny> = {
   COMPLETION_REJECTED: CompletionRejectedMetadataSchema,
   ARRIVAL_FAILURE_REPORTED: ArrivalFailureReportedMetadataSchema,
   ARRIVAL_FAILURE_RESOLVED: ArrivalFailureResolvedMetadataSchema,
+
+  // Disputes
+  DISPUTE_COMPLAINT_FILED: DisputeComplaintFiledMetadataSchema,
+  DISPUTE_COMPLAINTS_DISMISSED: DisputeComplaintsDismissedMetadataSchema,
+  DISPUTE_OPENED: DisputeOpenedMetadataSchema,
+  DISPUTE_RESOLVED: DisputeResolvedMetadataSchema,
+
+  // Settlements
+  SETTLEMENT_BATCH_GENERATED: SettlementBatchGeneratedMetadataSchema,
+  SETTLEMENT_PAYMENT_RECORDED: SettlementPaymentRecordedMetadataSchema,
+
+  // Reviews
+  REVIEW_SUBMITTED: ReviewSubmittedMetadataSchema,
+  REVIEW_HIDDEN: ReviewHiddenMetadataSchema,
 };
 
 /**
